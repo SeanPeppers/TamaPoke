@@ -38,7 +38,7 @@ std::unique_ptr<PmdMon> eggSprite() {
 std::unique_ptr<PmdMon> sprite(const TeamMember &m) {
   if (m.dex < 1) return eggSprite();
   auto mon = std::make_unique<PmdMon>();
-  return mon->load((uint16_t)m.dex, m.shiny) ? std::move(mon) : nullptr;
+  return mon->load((uint16_t)m.dex, m.shiny) ? std::move(mon) : eggSprite();
 }
 }  // namespace
 

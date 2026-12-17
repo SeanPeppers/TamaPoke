@@ -47,7 +47,9 @@ static long testOffset = 0;  // TIME command
 static uint32_t localEpoch() {
   static long zone = 0;
   static uint32_t zoneAt = 0;
-  if (!zoneAt || millis() - zoneAt > 600000) {  // it changes twice a year, or on a trip
+  // It changes twice a year, or on a trip. Not during a lookup: it changes TZ for a moment, and
+  // that thread starts another program.
+  if (!zoneAt || (millis() - zoneAt > 600000 && !netTimeBusy())) {
     zone = localTimeOffset();
     zoneAt = millis() | 1;
   }
@@ -135,7 +137,8 @@ static bool readSave(const std::filesystem::path &path) {
 bool hostLoadSave() {
   std::error_code error;
   std::filesystem::create_directories(saveFolder(), error);
-  if (!std::filesystem::exists(savePath(), error)) return true;
+  if (!std::filesystem::exists(savePath(), error)) return !error;
+  if (!std::ifstream(savePath(), std::ios::binary)) return false;  // it may be fine: leave it alone
   if (readSave(savePath())) return true;
   // Keeps a file it cannot read instead of writing a new game over it.
   std::filesystem::rename(savePath(), saveFolder() / "save-damaged.bin", error);

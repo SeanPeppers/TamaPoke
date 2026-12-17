@@ -11,6 +11,7 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include <atomic>
 #include <cmath>
 #include <wayland-client.h>
 #include "fractional-scale-v1.h"
@@ -49,7 +50,8 @@ struct App {
   int logicalW = 0, logicalH = 0;
   int askedHeight = 0;  // in screen pixels
   double mouseX = 0, mouseY = 0;
-  bool frameWanted = true, redraw = true, running = true;
+  bool frameWanted = true, redraw = true;
+  std::atomic<bool> running{true};
 };
 
 uint32_t nowMs() {
@@ -233,9 +235,9 @@ std::filesystem::path saveFolder() {
 void playWav(const std::vector<uint8_t> &wav) {
   int fd = memfd_create("sound", 0);
   if (fd < 0) return;
+  char path[32];
+  snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
   if (write(fd, wav.data(), wav.size()) == (ssize_t)wav.size() && fork() == 0) {
-    char path[32];
-    snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
     int nothing = open("/dev/null", O_WRONLY);
     dup2(nothing, STDOUT_FILENO);
     dup2(nothing, STDERR_FILENO);

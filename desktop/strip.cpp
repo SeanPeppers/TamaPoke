@@ -96,7 +96,9 @@ bool Strip::step(uint32_t now) {
     if ((int32_t)(now_ - w.until) >= 0) choose(w);
     if (isWalk(w.act)) w.x += (w.act == PMD_WALKL ? -1 : 1) * WALK_SPEED * dt;
     float half = w.mon->acts[w.act].w / 2.0f, right = (float)width_ / (float)zoom_ - half;
-    if (w.x < half || w.x > right) {
+    if (right < half) {
+      w.x = half;  // it does not fit
+    } else if (w.x < half || w.x > right) {
       w.x = std::max(half, std::min(w.x, right));
       if (isWalk(w.act)) start(w, w.act == PMD_WALKL ? PMD_WALKR : PMD_WALKL, 2500 + roll(6000));
     }
