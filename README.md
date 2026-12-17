@@ -7,6 +7,10 @@ catch wild ones, and keep them in a box.
 This is a modified version of [TamaPoke](https://github.com/socquique/TamaPoke) by Quique
 Tortosa and contributors, based on commit `5dd2fbb` (v1.25).
 
+> Personal, non-commercial fan project. Code is CC BY-NC-SA 4.0 (no selling it or devices that
+> run it); the sprites are from PMD SpriteCollab (CC BY-NC, Pokémon © Nintendo/Game Freak).
+> See [License](#license) and [Credits](CREDITS.md).
+
 ## What is different from the original
 
 - 493 Pokemon instead of 151, all with shinies, compressed from 139 MB to 4 MB.

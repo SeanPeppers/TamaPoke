@@ -56,11 +56,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: desktop
       - run: >
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "TamaPoke for Windows and Linux ($GITHUB_REF_NAME)"
-          --generate-notes TamaPoke.exe TamaPoke-linux.tar.gz
+          --notes-file .github/release-notice.md --generate-notes TamaPoke.exe TamaPoke-linux.tar.gz
         env:
           GH_TOKEN: ${{ github.token }}

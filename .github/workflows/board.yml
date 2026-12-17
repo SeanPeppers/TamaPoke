@@ -27,6 +27,6 @@ jobs:
       - name: Publish
         run: |
           zip -j TamaPoke-board.zip out/TamaPoke.ino.bin out/TamaPoke.ino.bootloader.bin out/TamaPoke.ino.partitions.bin out/sprites.bin
-          gh release create "$GITHUB_REF_NAME" --title "TamaPoke for the board ($GITHUB_REF_NAME)" --generate-notes TamaPoke-board.zip
+          gh release create "$GITHUB_REF_NAME" --title "TamaPoke for the board ($GITHUB_REF_NAME)" --notes-file .github/release-notice.md --generate-notes TamaPoke-board.zip
         env:
           GH_TOKEN: ${{ github.token }}
