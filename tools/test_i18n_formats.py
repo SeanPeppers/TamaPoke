@@ -34,7 +34,8 @@ import re
 import sys
 
 HERE = os.path.dirname(__file__)
-I18N_CPP = os.path.join(HERE, "..", "i18n.cpp")
+GAME_DIR = os.path.join(HERE, "..", "TamaPoke", "src", "game")
+I18N_CPP = os.path.join(GAME_DIR, "i18n.cpp")
 
 LANGS = ["ES", "EN", "FR", "DE", "IT", "PT", "JA", "KO", "NL"]
 STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -124,10 +125,10 @@ def count_enumerators(header_path, enum_name, terminator):
 
 def main():
     source = open(I18N_CPP, encoding="utf-8").read()
-    i18n_hpp = os.path.join(HERE, "..", "i18n.h")
+    i18n_hpp = os.path.join(GAME_DIR, "i18n.h")
 
     str_count = count_enumerators(i18n_hpp, "StrId", "STR_COUNT")
-    med_count = 8  # MED_COUNT, #define'd in include/pet.hpp
+    med_count = 8  # MED_COUNT, #define'd in pet.h
 
     errors = []
     errors += check_table(source, "STRINGS", str_count, lambda i: f"StrId {i}")

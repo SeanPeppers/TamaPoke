@@ -2,7 +2,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <algorithm>
-#include "../species.h"
+#include "src/game/species.h"
 #include "platform.h"
 
 namespace {

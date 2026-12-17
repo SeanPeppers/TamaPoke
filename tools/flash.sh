@@ -9,7 +9,7 @@ if [[ "${1:-}" == --app ]]; then
   shift
 fi
 port="${1:-/dev/ttyACM0}"
-offset() { awk -F, -v name="$1" '$1 == name { gsub(/ /, ""); print $4 }' partitions.csv; }
+offset() { awk -F, -v name="$1" '$1 == name { gsub(/ /, ""); print $4 }' TamaPoke/partitions.csv; }
 
 files=(0x0 out/TamaPoke.ino.bootloader.bin 0x8000 out/TamaPoke.ino.partitions.bin
   "$(offset app0)" out/TamaPoke.ino.bin)

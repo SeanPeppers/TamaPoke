@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "../btpolicy.h"
+#include "src/board/btpolicy.h"
 
 // Rules for who may set the time over Bluetooth (the NimBLE glue is in bttime.cpp).
 

@@ -1,7 +1,7 @@
-// Politica de consumo (power.h).
+// Power policy (power.h).
 #include "framework.h"
-#include "../power.h"
-#include "../audio.h"
+#include "src/board/power.h"
+#include "src/board/audio.h"
 
 static PowerCtx ctx(uint32_t idle) {
   PowerCtx c = {};
@@ -11,16 +11,16 @@ static PowerCtx ctx(uint32_t idle) {
   return c;
 }
 
-TEST(power, idleSince_no_desborda_si_el_toque_es_posterior_al_reloj_leido) {
+TEST(power, idleSince_does_not_underflow_if_the_touch_is_after_the_clock_read) {
   CHECK_EQ((int)idleSince(1000, 400), 600);
   CHECK_EQ((int)idleSince(1000, 1000), 0);
-  CHECK_EQ((int)idleSince(1000, 1002), 0);               // el toque se atendio 2 ms despues de leer el reloj
+  CHECK_EQ((int)idleSince(1000, 1002), 0);               // the touch was handled 2 ms after the clock was read
   CHECK_EQ((int)dimStageFor(idleSince(1000, 1002)), (int)DIM_AWAKE);
   CHECK_EQ((int)idleSince(5, 0xFFFFFFF0u), 21);
-  CHECK(idleSince(0x90000000u, 0) == 0x90000000u);       // 28 dias sin tocar: no se confunde con un toque futuro          // vuelta del reloj de 49 dias
+  CHECK(idleSince(0x90000000u, 0) == 0x90000000u);       // 28 days untouched: not mistaken for a future touch          // 49-day clock wrap
 }
 
-TEST(power, los_escalones_de_atenuacion_son_los_de_siempre) {
+TEST(power, dimming_stages_are_the_usual_ones) {
   CHECK_EQ((int)dimStageFor(0), (int)DIM_AWAKE);
   CHECK_EQ((int)dimStageFor(90000), (int)DIM_AWAKE);
   CHECK_EQ((int)dimStageFor(90001), (int)DIM_LOW);
@@ -28,13 +28,13 @@ TEST(power, los_escalones_de_atenuacion_son_los_de_siempre) {
   CHECK_EQ((int)dimStageFor(300001), (int)DIM_OFF);
 }
 
-TEST(power, el_brillo_no_cambia_con_bateria_normal) {
+TEST(power, brightness_is_unchanged_with_a_normal_battery) {
   PowerCtx c = ctx(0);
-  CHECK_EQ((int)brightnessFor(c), 145);       // bateria
+  CHECK_EQ((int)brightnessFor(c), 145);       // battery
   c.usb = true;
   CHECK_EQ((int)brightnessFor(c), 180);       // USB
   c = ctx(100000);
-  CHECK_EQ((int)brightnessFor(c), 60);        // atenuada
+  CHECK_EQ((int)brightnessFor(c), 60);        // dimmed
   c.sleeping = true;
   CHECK_EQ((int)brightnessFor(c), 10);
   c = ctx(400000);
@@ -44,23 +44,23 @@ TEST(power, el_brillo_no_cambia_con_bateria_normal) {
   CHECK_EQ((int)brightnessFor(c), 0);
 }
 
-TEST(power, con_poca_bateria_el_brillo_tiene_tope_y_no_sube_nunca) {
+TEST(power, with_a_low_battery_brightness_is_capped_and_never_raised) {
   PowerCtx c = ctx(0);
   c.batPct = 15;
   CHECK_EQ((int)brightnessFor(c), 100);
   c.batPct = 5;
   CHECK_EQ((int)brightnessFor(c), 60);
-  c.charging = true;                           // cargando: sin restricciones
+  c.charging = true;                           // charging: no restrictions
   CHECK_EQ((int)brightnessFor(c), 145);
   c = ctx(100000);
   c.batPct = 5;
-  CHECK_EQ((int)brightnessFor(c), 60);         // el tope no sube un brillo ya menor
+  CHECK_EQ((int)brightnessFor(c), 60);         // the cap does not raise an already lower brightness
   c = ctx(400000);
   c.batPct = 5;
   CHECK_EQ((int)brightnessFor(c), 8);
 }
 
-TEST(power, el_periodo_de_frame_crece_con_la_inactividad_y_nunca_es_cero_con_pantalla_encendida) {
+TEST(power, frame_period_grows_with_inactivity_and_is_never_zero_with_the_screen_on) {
   uint32_t prev = 0;
   for (uint32_t idle = 0; idle <= 600000; idle += 1000) {
     PowerCtx c = ctx(idle);
@@ -69,16 +69,16 @@ TEST(power, el_periodo_de_frame_crece_con_la_inactividad_y_nunca_es_cero_con_pan
     CHECK(ms >= prev);
     prev = ms;
   }
-  CHECK_EQ((int)frameIntervalMs(ctx(0)), 100);        // activo: 10 fps como siempre
+  CHECK_EQ((int)frameIntervalMs(ctx(0)), 100);        // active: 10 fps as always
   CHECK_EQ((int)frameIntervalMs(ctx(70000)), 150);
   CHECK_EQ((int)frameIntervalMs(ctx(100000)), 250);
   CHECK_EQ((int)frameIntervalMs(ctx(400000)), 1000);
 }
 
-TEST(power, el_juego_y_la_pantalla_apagada_mandan_sobre_el_resto) {
+TEST(power, the_game_and_the_screen_off_override_the_rest) {
   PowerCtx g = ctx(200000);
   g.gameOpen = true;
-  CHECK_EQ((int)frameIntervalMs(g), 85);               // la fisica esta afinada a 85 ms
+  CHECK_EQ((int)frameIntervalMs(g), 85);               // the physics is tuned to 85 ms
   g.batPct = 5;
   CHECK_EQ((int)frameIntervalMs(g), 85);
   PowerCtx off = ctx(0);
@@ -86,20 +86,20 @@ TEST(power, el_juego_y_la_pantalla_apagada_mandan_sobre_el_resto) {
   CHECK_EQ((int)frameIntervalMs(off), 0);
 }
 
-TEST(power, dormido_y_con_poca_bateria_se_dibuja_menos) {
+TEST(power, asleep_and_low_battery_draw_less) {
   PowerCtx c = ctx(0);
   c.sleeping = true;
-  CHECK_EQ((int)frameIntervalMs(c), 100);              // dormido pero usandolo: fluido
+  CHECK_EQ((int)frameIntervalMs(c), 100);              // asleep but in use: smooth
   c.idleMs = 70000;
-  CHECK_EQ((int)frameIntervalMs(c), 500);              // dormido y sin tocar: casi nada se mueve
+  CHECK_EQ((int)frameIntervalMs(c), 500);              // asleep and untouched: almost nothing moves
   c = ctx(0);
   c.batPct = 15;
   CHECK_EQ((int)frameIntervalMs(c), 200);
-  c.usb = true;                                        // con USB no hay ahorro por bateria
+  c.usb = true;                                        // on USB there is no battery saving
   CHECK_EQ((int)frameIntervalMs(c), 100);
 }
 
-TEST(power, el_amplificador_solo_esta_encendido_con_el_bicho_despierto_y_activo) {
+TEST(power, the_amplifier_is_only_on_with_the_pet_awake_and_active) {
   PowerCtx c = ctx(1000);
   CHECK(amplifierWanted(c));
   c.sleeping = true;
@@ -111,15 +111,15 @@ TEST(power, el_amplificador_solo_esta_encendido_con_el_bicho_despierto_y_activo)
   CHECK(!amplifierWanted(c));
 }
 
-TEST(power, light_sleep_con_la_pantalla_apagada_o_casi_apagada_y_sin_usb) {
+TEST(power, light_sleep_with_the_screen_off_or_nearly_off_and_no_usb) {
   PowerCtx c = ctx(0);
-  CHECK(!lightSleepAllowed(c));                        // en uso: no
+  CHECK(!lightSleepAllowed(c));                        // in use: no
   c.idleMs = 100000;
-  CHECK(!lightSleepAllowed(c));                        // atenuada: aun no
+  CHECK(!lightSleepAllowed(c));                        // dimmed: not yet
   c.idleMs = 400000;
-  CHECK(lightSleepAllowed(c));                         // casi apagada: si
+  CHECK(lightSleepAllowed(c));                         // nearly off: yes
   c.usb = true;
-  CHECK(!lightSleepAllowed(c));                        // con USB nunca
+  CHECK(!lightSleepAllowed(c));                        // never on USB
   c = ctx(0);
   c.screenOff = true;
   CHECK(lightSleepAllowed(c));
@@ -130,7 +130,7 @@ TEST(power, light_sleep_con_la_pantalla_apagada_o_casi_apagada_y_sin_usb) {
   CHECK_EQ((int)idleDelayMs(c), 1);
 }
 
-TEST(power, la_bateria_se_lee_menos_veces_con_la_pantalla_apagada) {
+TEST(power, the_battery_is_read_less_often_with_the_screen_off) {
   CHECK_EQ((int)powerCacheMs(ctx(0)), 2000);
   CHECK_EQ((int)powerCacheMs(ctx(400000)), 10000);
   PowerCtx off = ctx(0);
@@ -138,30 +138,30 @@ TEST(power, la_bateria_se_lee_menos_veces_con_la_pantalla_apagada) {
   CHECK_EQ((int)powerCacheMs(off), 10000);
 }
 
-// Escenario: se toca el bicho y se deja 10 minutos. Se cuentan los frames volcados (cada uno
-// son 466*466*2 bytes por QSPI) y los despertares del bucle con la politica de antes
-// (10 fps siempre, 1 ms de pausa) y con la nueva.
-TEST(power, diez_minutos_sin_tocar_vuelcan_mucho_menos_que_antes) {
+// Scenario: the pet is touched and then left alone for 10 minutes. We count the frames pushed
+// (each one is 466*466*2 bytes over QSPI) under the old policy (always 10 fps, 1 ms pause)
+// and under the new one.
+TEST(power, ten_minutes_untouched_push_much_less_than_before) {
   const uint32_t frameBytes = 466u * 466u * 2u;
   uint64_t before = 0, after = 0;
   uint32_t lastAfter = 0;
   for (uint32_t t = 0; t < 600000; t += 10) {
-    if (t % 100 == 0) before += frameBytes;           // antes: un frame cada 100 ms
+    if (t % 100 == 0) before += frameBytes;           // before: one frame every 100 ms
     uint32_t iv = frameIntervalMs(ctx(t));
     if (iv && t - lastAfter >= iv) { after += frameBytes; lastAfter = t; }
   }
   double ratio = (double)after / (double)before;
-  CHECK(ratio < 0.35);                                 // al menos un 65 % menos de datos por QSPI (sale ~0,32)
+  CHECK(ratio < 0.35);                                 // at least 65 % less QSPI data (comes out ~0.32)
 }
 
-TEST(power, con_la_pantalla_apagada_y_sin_usb_el_bucle_despierta_cinco_veces_por_segundo) {
+TEST(power, with_the_screen_off_and_no_usb_the_loop_wakes_five_times_a_second) {
   PowerCtx c = ctx(0);
   c.screenOff = true;
   CHECK(lightSleepAllowed(c));
-  CHECK_EQ(1000 / POWER_SLEEP_MS, 5);                  // antes: 1000 despertares por segundo
+  CHECK_EQ(1000 / POWER_SLEEP_MS, 5);                  // before: 1000 wakeups per second
 }
 
-TEST(power, el_suelo_de_brillo_por_defecto_es_cero_y_no_cambia_nada) {
+TEST(power, the_default_brightness_floor_is_zero_and_changes_nothing) {
   CHECK_EQ((int)BRIGHTNESS_FLOOR, 0);
   PowerCtx c = ctx(0);
   c.sleeping = true;
@@ -170,57 +170,57 @@ TEST(power, el_suelo_de_brillo_por_defecto_es_cero_y_no_cambia_nada) {
   CHECK_EQ((int)brightnessFor(c), 8);
 }
 
-TEST(power, un_suelo_distinto_de_cero_sube_lo_oscuro_pero_no_la_pantalla_apagada) {
+TEST(power, a_nonzero_floor_raises_the_dark_levels_but_not_the_screen_off) {
   PowerCtx c = ctx(0);
   c.sleeping = true;
-  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // durmiendo
+  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // asleep
   c.idleMs = 100000;
-  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // atenuada y durmiendo (10)
+  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // dimmed and asleep (10)
   c = ctx(400000);
-  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // casi apagada (8)
+  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // nearly off (8)
   c = ctx(0);
-  CHECK_EQ((int)brightnessForFloor(c, 80), 145);   // despierta: el suelo no interviene
+  CHECK_EQ((int)brightnessForFloor(c, 80), 145);   // awake: the floor does not apply
   c = ctx(100000);
   c.batPct = 5;
-  CHECK_EQ((int)brightnessForFloor(c, 80), 60);    // atenuada: el suelo no pasa del brillo despierto con tope de bateria (60)
+  CHECK_EQ((int)brightnessForFloor(c, 80), 60);    // dimmed: the floor never exceeds the awake brightness with the battery cap (60)
   c.batPct = 15;
-  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // con bateria baja (tope 100) el suelo si se aplica
+  CHECK_EQ((int)brightnessForFloor(c, 80), 80);    // with a low battery (cap 100) the floor does apply
   c.screenOff = true;
-  CHECK_EQ((int)brightnessForFloor(c, 80), 0);     // apagada sigue siendo 0
+  CHECK_EQ((int)brightnessForFloor(c, 80), 0);     // off is still 0
 }
 
-TEST(power, el_suelo_solo_rige_dormido_o_atenuado_y_con_tope_en_el_nivel_despierto) {
+TEST(power, the_floor_only_applies_asleep_or_dimmed_and_is_capped_at_the_awake_level) {
   const uint8_t F = 170;
   for (uint8_t u = 0; u < 3; u++) {
     PowerCtx c = ctx(0);
     c.userDim = u;
     uint8_t awake = brightnessForFloor(c, 0);
-    CHECK_EQ((int)brightnessForFloor(c, F), (int)awake);       // despierta: manda el nivel, sin suelo
-    uint8_t cap = awake < F ? awake : F;                        // tope: lo que brillaria despierta
+    CHECK_EQ((int)brightnessForFloor(c, F), (int)awake);       // awake: the level rules, no floor
+    uint8_t cap = awake < F ? awake : F;                        // cap: what it would shine awake
     c.sleeping = true;
-    CHECK_EQ((int)brightnessForFloor(c, F), (int)cap);          // durmiendo
+    CHECK_EQ((int)brightnessForFloor(c, F), (int)cap);          // asleep
     c.idleMs = 100000;
-    CHECK_EQ((int)brightnessForFloor(c, F), (int)cap);          // DIM_LOW durmiendo
+    CHECK_EQ((int)brightnessForFloor(c, F), (int)cap);          // DIM_LOW asleep
     c.sleeping = false;
     CHECK_EQ((int)brightnessForFloor(c, F), (int)cap);          // DIM_LOW
     c.idleMs = 400000;
     CHECK_EQ((int)brightnessForFloor(c, F), (int)cap);          // DIM_OFF
     c.screenOff = true;
-    CHECK_EQ((int)brightnessForFloor(c, F), 0);                 // apagada: 0
+    CHECK_EQ((int)brightnessForFloor(c, F), 0);                 // off: 0
   }
-  // alto (145 en bateria): dormida sube a 145; medio 87 y bajo 43: atenuada nunca mas que despierta
+  // high (145 on battery): asleep rises to 145; medium 87 and low 43: dimmed never above awake
   PowerCtx c = ctx(100000);
   c.usb = true;
-  CHECK_EQ((int)brightnessForFloor(c, F), 170);               // 180 despierta, suelo 170
+  CHECK_EQ((int)brightnessForFloor(c, F), 170);               // 180 awake, floor 170
   c.userDim = 1;
-  CHECK_EQ((int)brightnessForFloor(c, F), 108);               // 180 al 60 %
+  CHECK_EQ((int)brightnessForFloor(c, F), 108);               // 180 at 60 %
   c.userDim = 2;
-  CHECK_EQ((int)brightnessForFloor(c, F), 54);                // 180 al 30 %
+  CHECK_EQ((int)brightnessForFloor(c, F), 54);                // 180 at 30 %
   c.idleMs = 0;
-  CHECK_EQ((int)brightnessForFloor(c, F), 54);                // despierta: el nivel manda
+  CHECK_EQ((int)brightnessForFloor(c, F), 54);                // awake: the level rules
 }
 
-// referencia: la logica anterior al suelo, escrita aparte, para que Waveshare (suelo 0) no cambie
+// reference: the logic from before the floor, written separately, so Waveshare (floor 0) does not change
 static uint8_t brightnessReference(const PowerCtx &c) {
   if (c.screenOff) return 0;
   uint8_t stage = c.idleMs > POWER_DIM2_MS ? DIM_OFF : c.idleMs > POWER_DIM1_MS ? DIM_LOW : DIM_AWAKE;
@@ -237,7 +237,7 @@ static uint8_t brightnessReference(const PowerCtx &c) {
   return t;
 }
 
-TEST(power, con_suelo_cero_el_brillo_es_identico_al_de_antes_en_todas_las_combinaciones) {
+TEST(power, with_a_zero_floor_brightness_is_identical_to_before_in_every_combination) {
   const uint32_t idles[] = {0, 90000, 100000, 300000, 400000};
   const int bats[] = {-1, 0, 5, 9, 10, 15, 19, 20, 80, 100};
   int n = 0;
@@ -262,15 +262,15 @@ TEST(power, con_suelo_cero_el_brillo_es_identico_al_de_antes_en_todas_las_combin
   CHECK_EQ(n, 2 * 5 * 2 * 10 * 2 * 3 * 2);
 }
 
-TEST(power, el_nivel_de_ajustes_escala_el_brillo_y_respeta_el_orden) {
+TEST(power, the_settings_level_scales_brightness_and_keeps_the_order) {
   PowerCtx c = ctx(0);
   c.userDim = 1;
-  CHECK_EQ((int)brightnessFor(c), 87);         // 145 al 60 %
+  CHECK_EQ((int)brightnessFor(c), 87);         // 145 at 60 %
   c.userDim = 2;
-  CHECK_EQ((int)brightnessFor(c), 43);         // 145 al 30 %
+  CHECK_EQ((int)brightnessFor(c), 43);         // 145 at 30 %
   c.usb = true;
   CHECK_EQ((int)brightnessFor(c), 54);
-  // en bajo, cada escalon sigue por debajo del anterior y nunca llega a 0
+  // at low, each step stays below the previous one and never reaches 0
   c = ctx(0);
   c.userDim = 2;
   uint8_t awake = brightnessFor(c);
@@ -285,17 +285,17 @@ TEST(power, el_nivel_de_ajustes_escala_el_brillo_y_respeta_el_orden) {
   CHECK(lowSleep >= 2);
   CHECK(off >= 2);
   c.screenOff = true;
-  CHECK_EQ((int)brightnessFor(c), 0);          // apagada con PWR sigue siendo 0
+  CHECK_EQ((int)brightnessFor(c), 0);          // off with PWR is still 0
   c = ctx(0);
   c.batPct = 5;
   c.userDim = 2;
-  CHECK_EQ((int)brightnessFor(c), 18);         // tope de bateria critica y luego el nivel
+  CHECK_EQ((int)brightnessFor(c), 18);         // critical-battery cap first, then the level
 }
 
-TEST(power, los_niveles_de_volumen_bajan_y_el_alto_es_el_de_siempre) {
+TEST(power, volume_levels_go_down_and_high_is_the_usual_one) {
   CHECK_EQ((int)sfxAmp(0), 5000);
   CHECK(sfxAmp(1) < sfxAmp(0));
   CHECK(sfxAmp(2) < sfxAmp(1));
   CHECK(sfxAmp(2) > 0);
-  CHECK_EQ((int)sfxAmp(7), (int)sfxAmp(2));   // un valor raro guardado no sube el volumen
+  CHECK_EQ((int)sfxAmp(7), (int)sfxAmp(2));   // a stray saved value does not raise the volume
 }

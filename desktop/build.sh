@@ -13,7 +13,7 @@ rm -rf "$out"
 mkdir -p "$gen"
 
 # ---------- things made from other files ----------
-python3 tools/compress_sprites.py tools/sdcard/mons "$gen/sprites"
+python3 tools/sprites/compress_sprites.py assets/sprites "$gen/sprites"
 python3 desktop/pack.py "$gen/sprites" "$gen/files.pack"
 python3 desktop/gather.py "$gen/game.cpp"
 echo '#define MINIZ_EXPORT' >"$gen/miniz_export.h"  # miniz's own build makes this file
@@ -37,10 +37,11 @@ protocol xdg-shell "$WAYLAND_PROTOCOLS/stable/xdg-shell/xdg-shell.xml"  # wlr-la
 
 # ---------- the programs ----------
 ours=("$gen/game.cpp" desktop/{desktop,walker,host}.cpp
-  {pet,pmdmon,sdmon,i18n,clockzone,screenlock,bootbutton,trainingtouch,trainingcapture}.cpp)
+  TamaPoke/src/game/{pet,pmdmon,sdmon,i18n,clockzone,trainingtouch}.cpp
+  TamaPoke/src/board/{screenlock,bootbutton,trainingcapture}.cpp)
 theirs=("$MINIZ/miniz_tinfl.c" "$gen/fonts.c" "$GFX"/src/{Arduino_GFX,Arduino_G,Arduino_DataBus}.cpp
   "$GFX/src/canvas/Arduino_Canvas.cpp")
-include=(-I desktop/host -I desktop -I . -I "$gen" -isystem "$MINIZ" -isystem "$GFX/src")
+include=(-I desktop/host -I desktop -I TamaPoke -I "$gen" -isystem "$MINIZ" -isystem "$GFX/src")
 flags=(-O2 -ffunction-sections -fdata-sections -DARDUINO=10800 -DUNUSED\(x\)=\(void\)\(x\)
   -D_POSIX_THREAD_SAFE_FUNCTIONS "-DDESKTOP_VERSION=\"${VERSION:-dev}\"")
 read -ra wayland <<<"$WAYLAND_FLAGS"
@@ -72,5 +73,5 @@ build "$WINDOWS" "$out/TamaPoke.exe" desktop/overlay_win32.cpp "${mcf[@]}" \
   -mwindows -lgdi32 -lwinmm -lwininet
 
 # A download loses the permission to run; inside a tar it does not.
-tar -C "$out" -czf "$out/TamaPoke-linux.tar.gz" TamaPoke
+tar -czf "$out/TamaPoke-linux.tar.gz" -C "$out" TamaPoke -C "$PWD" LICENSE CREDITS.md
 ls -l "$out"

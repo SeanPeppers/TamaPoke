@@ -1,6 +1,6 @@
 // Weather codes, seasons and the JSON reader (weather.h).
 #include "framework.h"
-#include "../weather.h"
+#include "src/game/weather.h"
 
 TEST(weather, codes_map_to_kinds) {
   CHECK_EQ((int)weatherKind(0), (int)WX_CLEAR);

@@ -1,4 +1,4 @@
-dex.h
-species.h
-i18n.cpp
+TamaPoke/src/game/dex.h
+TamaPoke/src/game/species.h
+TamaPoke/src/game/i18n.cpp
 test/*

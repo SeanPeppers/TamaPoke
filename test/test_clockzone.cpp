@@ -1,8 +1,8 @@
 #include "framework.h"
 #include "shim/Arduino.h"
 #include "shim/Preferences.h"
-#include "../clockzone.h"
-#include "../pet.h"
+#include "src/game/clockzone.h"
+#include "src/game/pet.h"
 #include <cstring>
 
 // Every test leaves the zone unset again (the default the rest of the suite runs in).

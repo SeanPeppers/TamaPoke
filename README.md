@@ -85,42 +85,34 @@ starts and then at most once an hour.
 Build both with `nix-shell desktop/shell.nix --run desktop/build.sh`, after installing the
 libraries below. They go into `out/desktop/`.
 
-## Board and computer versions
+## Where things are
 
-Both versions share the pet, the battles, the box and the drawings, so a change there reaches
-both. These parts are separate:
+```
+TamaPoke/            the game, as an Arduino sketch
+  *.ino              screens, drawing and touch (Arduino wants these together)
+  src/game/          pet rules, battles, Pokedex, texts, sprites: both versions use these
+  src/board/         the board's hardware: sound, battery, buttons, Wi-Fi, Bluetooth
+desktop/             the Windows and Linux version
+  overlay_*.cpp      its window, one file per system
+  walker.cpp         the Pokemon walking on the desktop
+  host.cpp, host/    what replaces the board's hardware
+assets/sprites/      animations and habitats (see docs/sprites.md)
+tools/               build, check and flash, and the scripts that make the Pokedex and sprites
+test/                tests, which run on a computer
+docs/                setting the clock, sprites, changelog of the original
+```
 
-| | Board | Computer |
-|---|---|---|
-| Settings screen | `clock.ino` | `desktop/settings.ino` |
-| Hardware, or what replaces it | `power.h`, `rtcbat.cpp`, `audio.cpp`, `nettime.cpp`, `bttime.cpp` | `desktop/host.cpp`, `desktop/overlay_*.cpp` |
-| Publish an update | `git tag board-1 && git push origin board-1` | `git tag desktop-3 && git push origin desktop-3` |
+Both versions share the game, so a change there reaches both. Each has its own settings screen,
+`TamaPoke/clock.ino` and `desktop/settings.ino`, and its own releases:
 
-Use the next free number for each. GitHub then builds the files and adds them to the releases.
-It tries the computer version on a real Windows machine first (`desktop/test_windows.ps1`)
-and doesn't publish it if that fails.
+```
+git tag board-1 && git push origin board-1
+git tag desktop-3 && git push origin desktop-3
+```
 
-## Map of the code
-
-| File | What it has |
-|---|---|
-| `TamaPoke.ino` | globals, `setup()`, `loop()` |
-| `ui.h` | declarations and colours shared by the screens |
-| `render.ino`, `hud.ino`, `text.ino` | choosing what to draw, bars and buttons, text |
-| `scene.ino` | sky, habitats, weather |
-| `petview.ino`, `bath.ino`, `ceremony.ino` | the Pokemon on screen, bath, evolution and goodbyes |
-| `battle.ino`, `battle.h` | battle and catch game, and its rules |
-| `gallery.ino`, `card.ino`, `clock.ino`, `keyboard.ino`, `starter.ino`, `training.ino` | one screen each |
-| `touch.ino`, `power.ino`, `timesync.ino`, `console.ino` | touch, screen power, clock and weather, USB commands |
-| `pet.cpp` | the rules of the pet, the box and the save |
-| `sdmon.cpp` | loading sprites and habitats |
-| `audio.cpp`, `sfx.h` | speaker, and the notes of each sound |
-| `nettime.cpp`, `bttime.cpp`, `weather.h` | Wi-Fi time and weather, Bluetooth time |
-| `dex.h`, `species.h` | generated, do not edit |
-| `pmdmon.cpp` | reading animated sprites, shared with the desktop game |
-| `desktop/` | the desktop game: `desktop.cpp` joins the walking Pokemon (`walker.cpp`) with the board's game (`game.ino`); `host.cpp` and `host/` stand in for the hardware; `overlay_*.cpp` are the windows |
-| `tools/` | generators for the Pokedex, sprites and habitats |
-| `test/` | tests that run on a PC |
+Use the next free number. GitHub then builds the files and adds them to the releases. It tries
+the computer version on a real Windows machine first (`desktop/test_windows.ps1`) and doesn't
+publish it if that fails.
 
 ## Build, check and flash
 
@@ -138,7 +130,7 @@ arduino-cli core install esp32:esp32@3.3.10 --additional-urls https://raw.github
 arduino-cli lib install "GFX Library for Arduino" SensorLib XPowersLib U8g2
 ```
 
-How the clock is set is in [TIMESYNC.md](TIMESYNC.md).
+How the clock is set is in [docs/clock.md](docs/clock.md).
 
 ## License
 
