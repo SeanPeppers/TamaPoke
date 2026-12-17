@@ -54,7 +54,7 @@ bool Desktop::begin() {
     setOpen(true);
   else
     gameSetOpen(false);
-  return true;
+  return walker_.ready();
 }
 
 void Desktop::end() {
@@ -68,7 +68,7 @@ void Desktop::updatePet() {
   shown_ = pet;
   walker_.setAsleep(pet.asleep);
   walker_.setCalling(gameIsNew() || !pet.need.empty());
-  if (!open_ && gameSettings().alerts && alerts_.due(pet.need, now_))
+  if (!open_ && width() && gameSettings().alerts && alerts_.due(pet.need, now_))
     notify(pet.name + " " + pet.need, "Click it to help.");
   if (gameSettings().size != size_) applySize();
 }
@@ -121,6 +121,23 @@ void Desktop::setOpen(bool open) {
   gameSetOpen(open);
 }
 
+// Called for each move and on release too: a quick drag can end before the next step().
+void Desktop::drag(uint32_t now) {
+  if (grab_ != POKEMON && grab_ != EDGE) return;
+  int slack = CLICK_SLACK * gameZoom_;
+  if (abs(mouseX_ - pressX_) > slack || abs(mouseY_ - pressY_) > slack || now - pressedAt_ > HOLD_MS)
+    dragging_ = true;
+  if (!dragging_) return;
+  int x = mouseX_ + grabX_, y = mouseY_ + grabY_;
+  if (grab_ == POKEMON) {
+    walker_.hold(x, height_ - y);
+  } else if (panelX_ != x || panelY_ != y) {
+    panelX_ = std::max(0, x);
+    panelY_ = y;
+    moved_ = panelMoved_ = true;
+  }
+}
+
 bool Desktop::step(uint32_t now) {
   now_ = now;
   gameTick();
@@ -129,19 +146,9 @@ bool Desktop::step(uint32_t now) {
     petAt_ = now | 1;
     updatePet();
   }
-  bool changed = false;
-  if (grab_ == POKEMON || grab_ == EDGE) {
-    int slack = CLICK_SLACK * gameZoom_;
-    if (abs(mouseX_ - pressX_) > slack || abs(mouseY_ - pressY_) > slack || now - pressedAt_ > HOLD_MS)
-      dragging_ = true;
-    if (dragging_ && grab_ == POKEMON) {
-      walker_.hold(mouseX_ + grabX_, height_ - mouseY_ - grabY_);
-    } else if (dragging_ && (panelX_ != mouseX_ + grabX_ || panelY_ != mouseY_ + grabY_)) {
-      panelX_ = std::max(0, mouseX_ + grabX_);
-      panelY_ = mouseY_ + grabY_;
-      moved_ = changed = true;
-    }
-  }
+  drag(now);
+  bool changed = panelMoved_;
+  panelMoved_ = false;
   if (walker_.step(now)) changed = true;
   if (open_ && gameFrames() != framesSeen_) changed = true;
   framesSeen_ = gameFrames();
@@ -229,6 +236,7 @@ void Desktop::move(int x, int y) {
   mouseX_ = x;
   mouseY_ = y;
   if (grab_ == GAME) touch(true, x, y);
+  drag(now_);
 }
 
 void Desktop::release() {

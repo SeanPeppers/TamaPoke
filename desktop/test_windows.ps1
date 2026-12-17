@@ -35,8 +35,7 @@ function Find-Colour($bitmap, $colour) {  # middle of all the pixels with it
   if ($n -lt 20) { return $null }
   return @([int]($sx / $n), [int]($sy / $n))
 }
-$closeRed = 0xFFE8503A - 0x100000000
-$alertYellow = 0xFFFFC830 - 0x100000000
+$closeRed = [System.Drawing.Color]::FromArgb(0xE8, 0x50, 0x3A).ToArgb()
 
 $save = Join-Path $env:APPDATA "TamaPoke\save.bin"
 $game = Start-Process $Exe -PassThru

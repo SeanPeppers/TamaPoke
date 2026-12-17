@@ -195,6 +195,7 @@ const wl_seat_listener SEAT_EVENTS = {[](void *d, wl_seat *seat, uint32_t can) {
                                           a.pointer = wl_seat_get_pointer(seat);
                                           wl_pointer_add_listener(a.pointer, &POINTER_EVENTS, &a);
                                         } else if (!(can & WL_SEAT_CAPABILITY_POINTER) && a.pointer) {
+                                          a.desktop.release();
                                           wl_pointer_destroy(a.pointer);
                                           a.pointer = nullptr;
                                         }
@@ -248,7 +249,7 @@ void notify(const std::string &title, const std::string &text) {
   if (fork() != 0) return;
   execlp("notify-send", "notify-send", "-a", "TamaPoke", t, b, nullptr);
   // Not everyone has it, but systemd's tool can ask for the same.
-  execlp("busctl", "busctl", "--user", "--quiet", "call", "org.freedesktop.Notifications",
+  execlp("busctl", "busctl", "--user", "--quiet", "--", "call", "org.freedesktop.Notifications",
          "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", "susssasa{sv}i",
          "TamaPoke", "0", "", t, b, "0", "0", "-1", nullptr);
   _exit(1);

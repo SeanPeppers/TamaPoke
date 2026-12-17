@@ -37,6 +37,7 @@ class Desktop {
  private:
   enum Grab { NOTHING, GAME, CLOSE, EDGE, POKEMON };
   void updatePet();
+  void drag(uint32_t now);
   void setOpen(bool open);
   int panelSize() const;
   Rect panel() const;
@@ -52,7 +53,7 @@ class Desktop {
   // Middle of the game's bottom edge; x is -1 until it has a place.
   int panelX_ = -1, panelY_ = 0;
   uint32_t petAt_ = 0, framesSeen_ = 0, now_ = 0;
-  bool open_ = false, moved_ = false, quit_ = false;
+  bool open_ = false, moved_ = false, panelMoved_ = false, quit_ = false;
 
   Grab grab_ = NOTHING;
   size_t grabbed_ = 0;  // which Pokemon

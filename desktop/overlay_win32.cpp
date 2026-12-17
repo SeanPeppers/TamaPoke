@@ -20,6 +20,11 @@ const int ZOOM = 2;                            // screen pixels for one sprite p
 const UINT TRAY_MESSAGE = WM_APP;
 NOTIFYICONDATAW tray = {};  // the icon next to the clock, which Windows needs for notifications
 
+void addTrayIcon() {
+  tray.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+  Shell_NotifyIconW(NIM_ADD, &tray);
+}
+
 // A film, a game or a presentation fills the screen: the overlay would be in the way. A
 // maximized window does not count; those have a title bar.
 bool somethingFullScreen() {
@@ -104,6 +109,8 @@ void paint(HWND window) {
 
 LRESULT CALLBACK onMessage(HWND window, UINT message, WPARAM wp, LPARAM lp) {
   int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+  static const UINT TASKBAR_CREATED = RegisterWindowMessageW(L"TaskbarCreated");
+  if (message == TASKBAR_CREATED) addTrayIcon();  // the taskbar crashed and came back empty
   switch (message) {
     case WM_TIMER: paint(window); return 0;
     case WM_LBUTTONDOWN:
@@ -217,11 +224,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   SetTimer(window, 1, FRAME_MS, nullptr);
   tray.cbSize = sizeof(tray);
   tray.hWnd = window;
-  tray.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
   tray.uCallbackMessage = TRAY_MESSAGE;
   tray.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
   wcscpy(tray.szTip, L"TamaPoke");
-  Shell_NotifyIconW(NIM_ADD, &tray);
+  addTrayIcon();
 
   MSG message;
   while (GetMessageW(&message, nullptr, 0, 0) > 0) DispatchMessageW(&message);

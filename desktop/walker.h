@@ -25,7 +25,8 @@ uint32_t argbFrom565(uint16_t c);
 class Walker {
  public:
   explicit Walker(uint32_t seed) : rng_(seed) {}
-  bool set(std::unique_ptr<PmdMon> mon);  // who it is; false if it cannot be drawn
+  bool set(std::unique_ptr<PmdMon> mon);          // who it is; false if it cannot be drawn
+  bool ready() const { return mon_ != nullptr; }  // nothing else may be used before
   void setAsleep(bool asleep);
   void setCalling(bool calls) { calls_ = calls; }  // "!" over its head
   void setHidden(bool hidden) { hidden_ = hidden; }
