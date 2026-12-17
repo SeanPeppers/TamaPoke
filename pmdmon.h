@@ -23,7 +23,7 @@ enum : uint8_t {
 struct PmdAct {
   uint8_t w = 0, h = 0, frames = 0;
   uint8_t base = 0;  // row+1 of the lowest pixel (anchor by the feet, not the canvas)
-  uint16_t ms[24];
+  uint16_t ms[24] = {};
   const uint8_t *data = nullptr;  // frames * w * h in the blob
 };
 
@@ -31,9 +31,9 @@ struct PmdAct {
 struct PmdMon {
   bool loaded = false;
   uint16_t palCount = 0;
-  uint16_t pal[256];
+  uint16_t pal[256] = {};
   uint8_t *blob = nullptr;
-  PmdAct acts[PMD_NACTS];
+  PmdAct acts[PMD_NACTS] = {};
 
   PmdMon() = default;
   PmdMon(const PmdMon &) = delete;  // it owns blob
