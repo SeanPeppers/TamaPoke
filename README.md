@@ -18,6 +18,16 @@ KDE and Sway, but not on GNOME.
 
 For the touchscreen, see [Build, check and flash](#build-check-and-flash).
 
+## Updating
+
+Your Pokemon and progress stay when you update.
+
+- **Windows and Linux:** the game tells you when there is a new version. Swipe down in the game and
+  click **Update**. It downloads the new version and starts again by itself.
+- **From `desktop-2` or older:** these have no Update button. Quit the game, download it again above
+  and replace the old file.
+- **Touchscreen:** get the new code with `git pull`, then run `tools/build.sh` and `tools/flash.sh`.
+
 ## About
 
 This is a modified version of [TamaPoke](https://github.com/socquique/TamaPoke) by Quique
@@ -76,10 +86,6 @@ It's the same game as on the board.
 
 When your Pokemon needs you, a yellow `!` appears over it and you get a notification. Clicks
 anywhere else go to the window below.
-
-When there is a new version, the game tells you. Swipe down and click **Update**: it downloads the
-new file, starts again and keeps your save. To copy or back up the save yourself, it is in
-`%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.
 
 Time keeps passing while the game is closed. The computer and the board have separate saves;
 the computer's is in `%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.
