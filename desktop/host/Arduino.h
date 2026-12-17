@@ -43,6 +43,7 @@ long random(long howbig);
 long random(long howsmall, long howbig);
 int digitalRead(int pin);
 static inline void pinMode(int, int) {}
+#define CHANGE 3
 static inline void attachInterrupt(int, void (*)(), int) {}
 static inline void detachInterrupt(int) {}
 static inline void *ps_malloc(size_t n) { return malloc(n); }

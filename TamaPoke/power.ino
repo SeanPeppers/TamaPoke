@@ -83,9 +83,32 @@ void turnOff() {
   Serial.println("Turning off; PWR starts it again");
 }
 
-// Poll every loop (not the old 250 ms PMU poll, which misses quick presses).
+// Changes of the PWR button, noted by an interrupt: drawing a frame takes 70 ms, and quick
+// clicks got lost in it.
+static const uint8_t PWR_EDGES = 32;  // divides 256, so the counters can wrap
+static volatile uint32_t pwrEdgeAt[PWR_EDGES];
+static volatile bool pwrEdgeDown[PWR_EDGES];
+static volatile uint8_t pwrEdgesSeen = 0;
+
+void IRAM_ATTR pwrIsr() {
+  uint8_t i = pwrEdgesSeen;
+  pwrEdgeAt[i % PWR_EDGES] = millis();
+  pwrEdgeDown[i % PWR_EDGES] = digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED;
+  pwrEdgesSeen = i + 1;
+}
+
+void beginPwrButton() {
+  pwrButton.begin(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis());
+  attachInterrupt(digitalPinToInterrupt(PWR_SENSE_PIN), pwrIsr, CHANGE);
+}
+
 void pollPwrButton() {
-  if (pwrButton.update(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis())) turnOff();
+  static uint8_t taken = 0;
+  bool fired = false;
+  for (; taken != pwrEdgesSeen; taken++)
+    if (pwrButton.edge(pwrEdgeDown[taken % PWR_EDGES], pwrEdgeAt[taken % PWR_EDGES])) fired = true;
+  if (pwrButton.poll(millis())) fired = true;
+  if (fired) turnOff();
   // Started by a press in a pocket: nobody touches it, so off again. Not with USB, which powers it.
   if (untouchedStart && millis() > UNTOUCHED_START_MS && !usbPresent()) turnOff();
 }
@@ -185,11 +208,15 @@ void idleWait(PowerCtx c) {
     }
     esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000);
     if (touchWake) gpio_wakeup_enable((gpio_num_t)TP_INT, GPIO_INTR_LOW_LEVEL);
+    gpio_intr_disable((gpio_num_t)PWR_SENSE_PIN);  // the wake-up changes when it fires
     gpio_wakeup_enable((gpio_num_t)PWR_SENSE_PIN, GPIO_INTR_HIGH_LEVEL);
     if (!locked) gpio_wakeup_enable((gpio_num_t)BOOT_BUTTON_PIN, GPIO_INTR_LOW_LEVEL);
     esp_sleep_enable_gpio_wakeup();
     esp_light_sleep_start();
     gpio_wakeup_disable((gpio_num_t)PWR_SENSE_PIN);
+    gpio_set_intr_type((gpio_num_t)PWR_SENSE_PIN, GPIO_INTR_ANYEDGE);
+    if (digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED) pwrIsr();  // the press that woke it
+    gpio_intr_enable((gpio_num_t)PWR_SENSE_PIN);
     if (!locked) gpio_wakeup_disable((gpio_num_t)BOOT_BUTTON_PIN);
     if (touchWake) {
       gpio_wakeup_disable((gpio_num_t)TP_INT);
