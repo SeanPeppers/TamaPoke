@@ -11,12 +11,12 @@
 
 struct BtHeapLedger {
   uint32_t sessions = 0;
-  uint32_t baseFree = 0;   // free heap before the first session
-  uint32_t afterFirst = 0; // free heap after the first session (one-time allocations are in by then)
+  uint32_t baseFree = 0;    // free heap before the first session
+  uint32_t afterFirst = 0;  // free heap after the first session (one-time allocations are in by then)
   uint32_t lastBefore = 0;
   uint32_t lastAfter = 0;
-  int32_t lastLost = 0;    // bytes lost by the last session (negative: regained)
-  int32_t totalLost = 0;   // bytes lost since the first session
+  int32_t lastLost = 0;   // bytes lost by the last session (negative: regained)
+  int32_t totalLost = 0;  // bytes lost since the first session
 
   void begin(uint32_t freeBefore) {
     lastBefore = freeBefore;

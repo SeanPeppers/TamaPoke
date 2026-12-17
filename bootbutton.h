@@ -19,7 +19,10 @@ class BootButton {
 
   constexpr Action update(bool pressed, uint32_t now) {
     Action action = NONE;
-    if (pressed != raw_) { raw_ = pressed; changed_ = now; }
+    if (pressed != raw_) {
+      raw_ = pressed;
+      changed_ = now;
+    }
     if (stable_ != raw_ && now - changed_ >= DEBOUNCE_MS) {
       stable_ = raw_;
       if (!armed_) {
@@ -30,7 +33,10 @@ class BootButton {
         down_ = changed_;  // duration starts at the raw edge, after debounce verifies it
         longFired_ = false;
         second_ = pending_ && changed_ - released_ <= DOUBLE_MS;
-        if (pending_ && !second_) { pending_ = false; action = SINGLE; }
+        if (pending_ && !second_) {
+          pending_ = false;
+          action = SINGLE;
+        }
       } else if (longFired_) {
         longFired_ = second_ = pending_ = false;
       } else if (changed_ - down_ >= LONG_MS) {
@@ -58,6 +64,7 @@ class BootButton {
     }
     return action;
   }
+
  private:
   bool raw_ = false, stable_ = false, armed_ = true;
   bool pending_ = false, second_ = false, longFired_ = false;

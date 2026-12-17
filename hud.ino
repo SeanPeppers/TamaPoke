@@ -1,12 +1,9 @@
 void drawBattery(uint16_t ink) {
   int pc = batPercent();
-  if (pc < 0) return;  // sin bateria conectada
+  if (pc < 0) return;  // no battery connected
   int w = 24, h = 11, nub = 3, y = 12;
   bool charging = batCharging();
-  uint16_t col = charging ? UI_BAR_OK
-                 : (pc >= 40) ? ink
-                 : (pc >= 15) ? UI_BAR_WARN
-                              : UI_BAR_BAD;
+  uint16_t col = charging ? UI_BAR_OK : (pc >= 40) ? ink : (pc >= 15) ? UI_BAR_WARN : UI_BAR_BAD;
   uint8_t shown = (uint8_t)(pc > 100 ? 100 : pc);
   char label[8];
   snprintf(label, sizeof(label), "%u%%", shown);
@@ -18,7 +15,7 @@ void drawBattery(uint16_t ink) {
   gfx->drawRoundRect(x, y, w, h, 2, col);
   gfx->fillRect(x + w, y + 3, nub, 5, col);  // borne
   if (charging) {
-    // rayo de carga (zigzag) en vez de la barra de nivel; el porcentaje sigue al lado
+    // charging bolt (zigzag) instead of the level bar; the percentage stays next to it
     uint16_t bolt = C565(0xff, 0xd9, 0x4a);
     int bx = x + w / 2;
     gfx->fillTriangle(bx + 3, y + 1, bx - 4, y + 6, bx + 1, y + 6, bolt);
@@ -27,9 +24,9 @@ void drawBattery(uint16_t ink) {
     int fw = (w - 4) * pc / 100;
     if (fw > 0) gfx->fillRect(x + 2, y + 2, fw, h - 4, col);
   }
-  // cifra al lado del icono (tamano 2, como la racha): se lee de un vistazo
+  // number next to the icon (size 2, like the streak): readable at a glance
   gfx->setTextColor(col);
-  setCur(x + iconW + gap, y - 2);  // texto 16 px, icono 11: centros alineados
+  setCur(x + iconW + gap, y - 2);  // 16 px text, 11 px icon: centers aligned
   printT(label);
 }
 
@@ -54,48 +51,46 @@ void drawBars() {
   drawBar(244, 346, T(S_BAR_HYG), pet.hygiene);
 }
 
-// Separacion entre la etiqueta y su barra en la fila de necesidades. Estaba fija
-// en 48 px, justo lo que ocupan 4 letras latinas a escala 2, sin margen. Las
-// etiquetas japonesas son mas anchas (ごきげん son 4 kana, ~64 px) y se metian
-// dentro de la barra. Se deriva de la etiqueta mas larga, con el 48 de suelo
-// para que en los idiomas latinos no cambie nada.
-// Requiere el tamano de texto 2 ya puesto, porque textW() lo necesita.
+// Gap between the label and its bar in the needs row. It was fixed at 48 px, exactly what
+// 4 Latin letters take at scale 2, with no margin. Japanese labels are wider (the 4-kana
+// mood label is ~64 px) and ran into the bar. It is derived from the longest label, with
+// 48 as a floor so nothing changes in Latin languages.
+// Requires text size 2 already set, because textW() needs it.
 static int barLabelGap() {
-  const StrId ids[] = { S_BAR_FOOD, S_BAR_JOY, S_BAR_ENE, S_BAR_HYG };
+  const StrId ids[] = {S_BAR_FOOD, S_BAR_JOY, S_BAR_ENE, S_BAR_HYG};
   int ancho = 0;
   for (StrId id : ids) {
     int w = textW(T(id), 2);
     if (w > ancho) ancho = w;
   }
-  // por debajo del umbral original se deja EXACTAMENTE 48, para no mover nada en
-  // los idiomas latinos; por encima se anade aire para que la etiqueta respire
+  // below the original threshold it stays EXACTLY 48, so nothing moves in the
+  // Latin languages; above it, extra space is added so the label can breathe
   return ancho <= 48 ? 48 : ancho + 8;
 }
 
 void drawBar(int x, int y, const char *label, uint8_t val) {
-  gfx->setTextColor(inkColor());
+  gfx->setTextColor(MENU_INK);
   setSize(2);
   setCur(x, y);
   printT(label);
   int gap = barLabelGap();
-  // las dos columnas empiezan en 78 y 244: la barra de la primera tiene que
-  // acabar antes de la etiqueta de la segunda, y ambas se pintan igual de anchas
+  // both columns start at 78 and 244: the first bar must end before the second
+  // column's label, and both are drawn the same width
   int bw = 232 - (78 + gap);
-  if (bw > 100) bw = 100;   // con etiquetas latinas sale 100, como estaba
+  if (bw > 100) bw = 100;  // with Latin labels this gives 100, as before
   int bx = x + gap, bh = 15;
   uint16_t fill = (val >= 50) ? UI_BAR_OK : (val >= 25) ? UI_BAR_WARN : UI_BAR_BAD;
-  gfx->fillRoundRect(bx, y, bw, bh, 4, UI_TRACK);
+  gfx->fillRoundRect(bx, y, bw, bh, 4, MENU_LINE);
   int fw = (bw - 4) * val / 100;
   if (fw > 0) gfx->fillRoundRect(bx + 2, y + 2, fw, bh - 4, 3, fill);
 }
 
 void drawButtons() {
   for (int i = 0; i < 4; i++) {
-    bool off = pet.sleeping && i != 2;  // durmiendo solo funciona LUZ
+    bool off = pet.sleeping && i != 2;  // while sleeping only LIGHT works
     int bx = buttons[i].cx - BTN_HALF, by = buttons[i].cy - BTN_HALF;
-    // durmiendo, con suelo de brillo (Guition) LUZ conserva su relleno claro: es el unico modo de despertar
-    if (!pet.sleeping || (i == 2 && BRIGHTNESS_FLOOR > 0)) gfx->fillRoundRect(bx, by, 2 * BTN_HALF, 2 * BTN_HALF, 14, UI_WHITE);
-    gfx->drawRoundRect(bx, by, 2 * BTN_HALF, 2 * BTN_HALF, 14, inkColor());
+    if (!off) gfx->fillRoundRect(bx, by, 2 * BTN_HALF, 2 * BTN_HALF, 14, MENU_PANEL);
+    gfx->drawRoundRect(bx, by, 2 * BTN_HALF, 2 * BTN_HALF, 14, MENU_LINE);
     if (!off) drawMap(buttons[i].icon, 16, buttons[i].cx - 16, buttons[i].cy - 16, 2, false);
   }
 }
@@ -123,11 +118,14 @@ const char *statusMsg() {
   return T(S_HAPPY);
 }
 
-// dibuja un mapa de n x n pixeles escalado; silhouette=true lo pinta en tinta
+// draws an n x n pixel map, scaled; silhouette=true paints it in ink
 void drawMap(const char *const *map, int n, int x, int y, int s, bool silhouette) {
   for (int r = 0; r < n; r++) {
     const char *row = map[r];
-    forRuns(n, [&](int c) { return charKey(row[c], silhouette); },
-            [&](int c0, int len, int k) { gfx->fillRect(x + c0 * s, y + r * s, len * s, s, silhouette ? INK_K : spriteColor((char)k)); });
+    forRuns(
+        n, [&](int c) { return charKey(row[c], silhouette); },
+        [&](int c0, int len, int k) {
+          gfx->fillRect(x + c0 * s, y + r * s, len * s, s, silhouette ? INK_K : spriteColor((char)k));
+        });
   }
 }

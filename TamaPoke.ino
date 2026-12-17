@@ -1,25 +1,14 @@
-// TamaPoke - tamagotchi pixel art inspirado en la gen 1
-// para Waveshare ESP32-S3-Touch-AMOLED-1.75 (por defecto)
-// y, como soporte experimental, la ESP32-S3-Touch-AMOLED-1.75C (-DBOARD_AMOLED_175C=1)
+// TamaPoke: a virtual Pokemon pet for the Waveshare ESP32-S3-Touch-AMOLED-1.75C.
 //
-// Librerias (Library Manager o repo de Waveshare):
-//   - "GFX Library for Arduino" (moononournation), con soporte CO5300 QSPI
-//   - "SensorLib" (Lewis He), driver tactil CST9217
-//
-// Original 1.75: ESP32S3 Dev Module | Flash 16MB | PSRAM OPI | CDC On Boot
-//                Partition 16M Flash (3MB APP/9MB FATFS)
-// 1.75C:         ESP32S3 Dev Module | Flash 32MB | PSRAM OPI | CDC On Boot
-//                -DBOARD_AMOLED_175C=1 + boards/175c/partitions.csv
-//                (tools/build_175c.sh). See PORTING.md and board.h.
-// SpotPear 1.28 AI Ball: same as the original 1.75 + -DBOARD_SPOTPEAR_BALL128
-//                (experimental; 480 canvas shrunk 2:1 to the 240 panel). See board.h.
-//
-// Los sprites y la tabla de especies se generan con tools/sprites.py (emit).
+// This file has the globals, setup() and loop(). Each screen has its own .ino file,
+// the rules of the pet are in pet.cpp, and declarations shared by the screens are in
+// ui.h. The Arduino builder joins all .ino files, this one first.
+// See README.md for the map of the code, and how to build, test and flash.
 
 #include <Arduino.h>
 #include <Wire.h>
 #include "Arduino_GFX_Library.h"
-#include "pin_config.h"  // pines + capacidades de placa (pin_config.h / board.h); antes que el driver de tactil
+#include "pin_config.h"
 #include "TouchDrvCSTXXX.hpp"
 #include <U8g2lib.h>  // fuentes CJK (japones); ver applyLangFont()
 #include <esp_sleep.h>
@@ -43,43 +32,41 @@
 #include "trainingcapture.h"
 #include <Preferences.h>
 
-// Version del firmware. Subir este numero en cada release (y manifest.json para
-// el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
+// Firmware version. Bump on every release (and manifest.json for the web installer). Shown
+// on the settings screen and over serial at boot.
 #define FW_VERSION "1.25"
 
-Arduino_DataBus *bus = new Arduino_ESP32QSPI(
-  LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
-Arduino_CO5300 *panel = new Arduino_CO5300(
-  bus, LCD_RESET, 0 /*rotation*/, LCD_WIDTH, LCD_HEIGHT, 6, 0, 0, 0);
+Arduino_DataBus *bus = new Arduino_ESP32QSPI(LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
+Arduino_CO5300 *panel = new Arduino_CO5300(bus, LCD_RESET, 0 /*rotation*/, LCD_WIDTH, LCD_HEIGHT, 6, 0, 0, 0);
 void displaySetBrightness(uint8_t v) { panel->setBrightness(v); }
-// Framebuffer completo en PSRAM: dibujamos todo y hacemos flush() (sin parpadeo)
+// Full framebuffer in PSRAM: draw everything, then flush() (no flicker)
 Arduino_Canvas *gfx = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, panel);
 
 TouchDrvCST92xx touch;
-// fuente CJK activa: de momento siempre false, la carga llegara con el
-// soporte de japones/coreano/chino (ver PR #13)
+// CJK font active: always false for now, loading will arrive with Japanese/Korean/Chinese
+// support (see PR #13)
 bool gCjkFont = false;
 Pet pet;
 
-// sprite animado de la SD para la especie actual (si existe el archivo)
-SdMon mon;          // sprite B/N (respaldo y minijuego si no hay PMD)
-PmdMon pmd;         // sprite PMD multi-accion (pantalla principal)
-PmdMon evoPmd;      // forma anterior, solo durante el parpadeo de evolucion
+// animated SD sprite for the current species (if the file exists)
+SdMon mon;      // B/W sprite (fallback, and minigame when there is no PMD)
+PmdMon pmd;     // multi-action PMD sprite (main screen)
+PmdMon evoPmd;  // previous form, only during the evolution blink
 int16_t monFor = -2;
 bool monShinyFor = false;
 
-// comportamiento del bicho en pantalla
+// on-screen pet behavior
 struct {
-  uint8_t mode = 0;     // 0 idle, 1 paseo, 2 gesto one-shot
+  uint8_t mode = 0;  // 0 idle, 1 paseo, 2 gesto one-shot
   uint8_t act = PMD_IDLE;
-  uint32_t t0 = 0;      // inicio de la animacion en curso
-  uint32_t until = 0;   // fin del estado actual
+  uint32_t t0 = 0;     // start of the current animation
+  uint32_t until = 0;  // end of the current state
   float x = LCD_WIDTH / 2, targetX = LCD_WIDTH / 2;
 } beh;
-uint32_t walkLast = 0;  // instante del ultimo paso del paseo (0 = ninguno aun)
-#define PET_GROUND 304  // linea de suelo de la mascota
-SceneArt sceneArt;   // habitat behind the pet
-PmdMon galleryPmd;  // sprite grande de la vista detalle de la galeria (PMD/TPK2, legal)
+uint32_t walkLast = 0;  // time of the last walk step (0 = none yet)
+#define PET_GROUND 304  // pet ground line
+SceneArt sceneArt;      // habitat behind the pet
+PmdMon galleryPmd;      // large sprite for the gallery detail view (PMD/TPK2, legal)
 
 // galeria pokedex
 bool galleryOpen = false;
@@ -88,23 +75,26 @@ int galleryPage = 0;        // pages of 16
 bool galleryBox = false;    // showing the box instead of the pokedex
 int boxSel = -1;            // box slot in the detail view
 bool boxAskFree = false;    // RELEASE was tapped once
-int16_t galleryDetail = 0;  // dex en vista detalle, 0 = rejilla
+int16_t galleryDetail = 0;  // dex number in detail view, 0 = grid
 
-bool screenOff = false;       // original 1.75: single PWR; 1.75C: triple-press lock
-uint8_t userDim = 0;          // nivel de brillo de ajustes (power.h): 0 alto, 1 medio, 2 bajo
-bool cardOpen = false;        // ficha del bicho (deslizar vertical)
-bool kbOpen = false;          // teclado para renombrar al bicho
+bool screenOff = false;  // original 1.75: single PWR; 1.75C: triple-press lock
+uint8_t userDim = 0;     // settings brightness level (power.h): 0 high, 1 medium, 2 low
+bool cardOpen = false;   // pet info card (vertical swipe)
+bool kbOpen = false;     // keyboard to rename the pet
 char nameBuf[12] = "";
 uint8_t nameLen = 0;
 uint8_t cardPage = 0;         // 0 perfil, 1 stats+medallas
-bool clockOpen = false;       // pantalla de ajuste de hora (deslizar abajo)
-int clockH = 12, clockM = 0;  // hora en edicion
+bool clockOpen = false;       // clock-setting screen (swipe down)
+int clockH = 12, clockM = 0;  // time being edited
 
-// escena de bano: espuma sobre el bicho y limpieza al reventar
+// bath scene: foam over the pet, cleaned when the bubbles pop
 uint32_t bathUntil = 0;
 bool bathPending = false;
-struct { int16_t x, y; uint8_t r, ph; } bubbles[14];
-uint32_t feedMenuUntil = 0;   // selector de comida abierto hasta este millis
+struct {
+  int16_t x, y;
+  uint8_t r, ph;
+} bubbles[14];
+uint32_t feedMenuUntil = 0;  // food selector open until this millis
 
 // minigame: battle and catch (battle.h)
 bool gameOpen = false;
@@ -112,7 +102,7 @@ void startGame(int16_t dex);
 void gamePress(int16_t x, int16_t y);
 void gameFlick(int dx, int dy);
 
-// saco de entrenamiento (entrena la fuerza)
+// punching bag (trains strength)
 bool sackOpen = false;
 uint32_t sackUntil = 0, sackOverUntil = 0;
 uint16_t sackHits = 0;
@@ -120,75 +110,75 @@ float sackShake = 0;
 uint8_t sackGain = 0;
 bool sackNewHi = false;
 
-// las 9 especies con sprite propio en flash (respaldo sin SD): dex -> indice
+// the 9 species with their own sprite in flash (fallback without SD): dex -> index
 int flashIdxForDex(int16_t dex) {
-  static const int8_t IDX[10] = { -1, 3, 4, 5, 0, 1, 2, 6, 7, 8 };
+  static const int8_t IDX[10] = {-1, 3, 4, 5, 0, 1, 2, 6, 7, 8};
   return (dex >= 1 && dex <= 9) ? IDX[dex] : -1;
 }
 
-#define CX (LCD_WIDTH / 2)  // centro de la pantalla redonda
+#define CX (LCD_WIDTH / 2)  // center of the round screen
 #define CY (LCD_HEIGHT / 2)
-#define PET_CY 202  // centro vertical del sprite
+#define PET_CY 202  // vertical center of the sprite
 
 static const uint16_t INK_K = 0x18C4;  // spriteColor('k')
 
-// botones de icono siguiendo el arco inferior de la pantalla redonda
-// (los exteriores van mas altos para no salirse del circulo)
+// icon buttons following the bottom arc of the round screen
+// (the outer ones sit higher so they stay inside the circle)
 struct Btn {
   int16_t cx, cy;
   const char *const *icon;
 };
 Btn buttons[4] = {
-  { 140, 390, SPR_ICON_FOOD },   // comer
-  { 202, 404, SPR_ICON_PLAY },   // jugar
-  { 264, 404, SPR_ICON_LIGHT },  // luz
-  { 326, 390, SPR_ICON_CLEAN },  // bano
+    {140, 390, SPR_ICON_FOOD},   // eat
+    {202, 404, SPR_ICON_PLAY},   // play
+    {264, 404, SPR_ICON_LIGHT},  // light
+    {326, 390, SPR_ICON_CLEAN},  // bath
 };
-#define BTN_HALF 26  // boton de 52x52
-#define BTN_HIT 36   // radio tactil (un poco mas generoso)
+#define BTN_HALF 26  // 52x52 button
+#define BTN_HIT 36   // touch radius (a bit more generous)
 
-// grietas del huevo (pixeles 'k' sobre el sprite)
-static const uint8_t CRACK1[][2] = { {15,8},{16,9},{15,10} };
-static const uint8_t CRACK2[][2] = { {11,13},{12,14},{11,15},{20,12},{19,13},{20,14} };
-// estrellas del modo noche
-static const uint16_t STARS[][2] = { {120,140},{330,120},{370,210},{95,230},{280,90},{160,95} };
+// egg cracks ('k' pixels over the sprite)
+static const uint8_t CRACK1[][2] = {{15, 8}, {16, 9}, {15, 10}};
+static const uint8_t CRACK2[][2] = {{11, 13}, {12, 14}, {11, 15}, {20, 12}, {19, 13}, {20, 14}};
+// night mode stars
+static const uint16_t STARS[][2] = {{120, 140}, {330, 120}, {370, 210}, {95, 230}, {280, 90}, {160, 95}};
 
 bool wasPressed = false;
-// eleccion de inicial (primera partida): Bulbasaur / Charmander / Squirtle, 3 filas
-static const int16_t STARTER_DEX[3] = { 1, 4, 7 };
+// starter choice (first game): Bulbasaur / Charmander / Squirtle, 3 rows
+static const int16_t STARTER_DEX[3] = {1, 4, 7};
 #define STARTER_ROW_Y 110
 #define STARTER_ROW_H 70
 #define STARTER_ROW_GAP 8
 
-// pildoras de idioma centradas en y; rellena la activa
+// language pills centered on y; fills the active one
 #define LANG_PILL_Y 296
 #define LANG_PILL_H 30
-#define LANG_PILL_X (336)          // pildora de idioma (cicla LANG_COUNT al tocar)
+#define LANG_PILL_X (336)  // language pill (cycles LANG_COUNT on tap)
 #define LANG_PILL_W 96
-#define SND_PILL_X (34)          // pildora de sonido (cicla alto, medio, bajo y apagado)
+#define SND_PILL_X (34)  // sound pill (cycles high, medium, low and off)
 #define SND_PILL_W 96
-#define BRI_PILL_X (183)         // pildora de brillo, centrada (cicla los niveles al tocar)
+#define BRI_PILL_X (183)  // brightness pill, centered (cycles the levels on tap)
 #define BRI_PILL_W 100
-static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "JA", "KO", "NL" };
+static const char *const LANG_CODES[LANG_COUNT] = {"ES", "EN", "FR", "DE", "IT", "PT", "JA", "KO", "NL"};
 
 #include "ui.h"
 
 #define STARTER_LANG_W 140
 #define STARTER_LANG_H 44
-#define STARTER_LANG_X (163)    // pildora de idioma de la eleccion de inicial, centrada
+#define STARTER_LANG_X (163)  // language pill of the starter choice, centered
 #define STARTER_LANG_Y 342
-// boton-CTA de evolucion (centrado, mitad de pantalla)
+// evolution CTA button (centered, half the screen)
 #define EVO_BTN_W 256
 #define EVO_BTN_H 64
 #define EVO_BTN_X (CX - EVO_BTN_W / 2)
 #define EVO_BTN_Y 172
-// boton-CTA de despedida (mas ancho: lleva el nombre + frase)
+// farewell CTA button (wider: holds the name + phrase)
 #define FAR_BTN_W 408
 #define FAR_BTN_H 58
 #define FAR_BTN_X (CX - FAR_BTN_W / 2)
 #define FAR_BTN_Y 176
-// el CST9217 avisa por el pin INT cuando hay datos tactiles; lo usamos para no
-// leer el bus I2C mientras el chip esta dormido (esa lectura se colgaba ~1s)
+// the CST9217 signals touch data on the INT pin; used to avoid reading the I2C bus while
+// the chip sleeps (that read hung for ~1s)
 volatile bool gTouchIrq = false;
 static portMUX_TYPE touchIrqMux = portMUX_INITIALIZER_UNLOCKED;
 void IRAM_ATTR touchIsr() {
@@ -205,114 +195,117 @@ static bool takeTouchIrq() {
 }
 
 void setup() {
-  clockZoneBegin();  // before RTC, NTP, BLE, pet dates, or any civil-time use
-  Serial.setRxBufferSize(8192);  // la transferencia a SD llega en bloques de 2 KB
+  clockZoneBegin();              // before RTC, NTP, BLE, pet dates, or any civil-time use
+  Serial.setRxBufferSize(8192);  // the SD transfer arrives in 2 KB blocks
   Serial.begin(115200);
-  // CRITICO: sin esto, Serial.print BLOQUEA el juego cuando no hay un
-  // monitor serie abierto en el host (el bufer TX del USB CDC se llena
-  // y nadie lo vacia) -> con timeout 0 los mensajes se descartan
+  // CRITICAL: without this, Serial.print BLOCKS the game when no serial monitor is open on
+  // the host (the USB CDC TX buffer fills and nobody drains it) -> with timeout 0 messages
+  // are dropped
   Serial.setTxTimeoutMs(0);
   Serial.printf("TamaPoke fw v%s (%s)\n", FW_VERSION, BOARD_NAME);
   Serial.printf("Timezone %s, selftest=%s\n",
                 clockZoneName()[0] ? clockZoneName() : "(none, UTC pass-through)",
                 clockZoneSelfTest() ? "PASS" : "FAIL");
-  loadLang();  // idioma guardado (ES por defecto)
+  loadLang();  // saved language (ES by default)
   Wire.begin(IIC_SDA, IIC_SCL);
-  // CST9217 (tactil), AXP2101 (PMU) y PCF85063 (RTC) comparten este bus I2C.
-  // Red de seguridad para PMU/RTC (SensorLib NO respeta este timeout en el
-  // tactil; el cuelgue del tactil dormido se resuelve gateando por INT, ver
-  // handleTouch).
+  // CST9217 (touch), AXP2101 (PMU) and PCF85063 (RTC) share this I2C bus. Safety net for
+  // PMU/RTC (SensorLib does NOT honor this timeout on the touch chip; the hang of the
+  // sleeping touch chip is solved by gating on INT, see handleTouch).
   Wire.setTimeOut(50);
-  // Ese es el timeout del bus. SensorLib lee con requestFrom() + readBytes(), y
-  // readBytes() usa el de Stream (setTimeout, con "o" minuscula), 1000 ms por
-  // defecto: si el chip dormido devuelve menos bytes, el bucle se congelaba 1 s
-  // (#46). requestFrom() es sincrono, asi que los bytes ya estan o no llegaran.
+  // That is the bus timeout. SensorLib reads with requestFrom() + readBytes(), and
+  // readBytes() uses the Stream timeout (setTimeout, lowercase "o"), 1000 ms by default: if
+  // the sleeping chip returns fewer bytes, the loop froze for 1 s (#46). requestFrom() is
+  // synchronous, so the bytes are either already there or will never arrive.
   Wire.setTimeout(20);
-  Wire.setTimeout(20);  // la SpotPear lleva el tactil en Wire1
+  Wire.setTimeout(20);  // the SpotPear has the touch chip on Wire1
 
-  // CRITICO: encender la alimentacion del panel (BLDO1=OLED VDD 3.3V) ANTES de
-  // inicializar el display. Si el PMU se reseteo (drenaje total), este rail
-  // queda OFF y la pantalla se ve negra aunque el resto de la placa funcione.
+  // CRITICAL: power the panel supply (BLDO1 = OLED VDD 3.3V) BEFORE initializing the
+  // display. If the PMU was reset (fully drained), this rail stays OFF and the screen is
+  // black even though the rest of the board works.
   pmuEnablePanel();
 
-  // QSPI a 80MHz en la Waveshare (por defecto 40): el flush del framebuffer es
-  // el cuello de botella del fps (~56ms a 40MHz). El panel RGB usa el
-  // prefer_speed del rgbpanel (RGB_PCLK_HZ). Si mostrara basura, bajarlo.
-  if (!gfx->begin(DISPLAY_BEGIN_HZ)) Serial.println("gfx->begin() fallo");
-  {  // nivel de brillo guardado (ajustes)
+  // QSPI at 80MHz on the Waveshare (default 40): the framebuffer flush is the fps bottleneck
+  // (~56ms at 40MHz). The RGB panel uses the rgbpanel prefer_speed (RGB_PCLK_HZ). If it
+  // shows garbage, lower it.
+  if (!gfx->begin(DISPLAY_BEGIN_HZ)) Serial.println("gfx->begin() failed");
+  {  // saved brightness level (settings)
     Preferences p;
     p.begin("tamapoke", true);
     userDim = p.getUChar("bri", 0) % BRIGHT_LEVELS;
     p.end();
   }
   displaySetBrightness(180);
-  applyLangFont();  // fuente del idioma guardado (clasica salvo CJK)
+  applyLangFont();  // font for the saved language (classic except CJK)
 
   touch.setPins(TP_RESET, TP_INT);
   bool touchOk = false;
-  for (int i = 0; i < 3 && !touchOk; i++) {  // a veces falla al primer intento
+  for (int i = 0; i < 3 && !touchOk; i++) {  // sometimes fails on the first try
     touchOk = touch.begin(Wire, TOUCH_ADDR, IIC_SDA, IIC_SCL);
     if (!touchOk) delay(150);
   }
-  if (!touchOk) Serial.println("CST9217 no detectado");
-  // begin() deja el chip en modo comando (lee la identidad y no sale);
-  // hace falta un reset por hardware para que vuelva a reportar toques
+  if (!touchOk) Serial.println("CST9217 not found");
+  // begin() leaves the chip in command mode (it reads the identity and does not exit); a
+  // hardware reset is needed for it to report touches again
   touch.reset();
   touch.setMaxCoordinates(LCD_WIDTH, LCD_HEIGHT);
   touch.setMirrorXY(true, true);  // panel montado 180 deg; same on official 1.75C widgets demo
-  // INT activo-bajo: salta cuando hay datos. Gatea las lecturas I2C (ver loop)
+  // INT is active-low: fires when data is ready. Gates the I2C reads (see loop)
   pinMode(TP_INT, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(TP_INT), touchIsr, FALLING);
 
   pet.begin();
-  sdBegin();  // debe ir despues de gfx->begin(): en Guition el SD comparte SCK/MOSI con la pantalla
+  sdBegin();  // must come after gfx->begin(): on Guition the SD shares SCK/MOSI with the display
   thumbs.load();
 
-  // reloj real: aplica el tiempo que estuvo apagado
+  // real-time clock: applies the time the device was off
   rtcBegin();
   batBegin();
   pwrSetup();
   uint32_t e = rtcEpoch();
   if (e == 0) {
-    // Sin pila de respaldo, el PCF85063 pierde la hora al cortar la
-    // alimentacion. Sembrar siempre la fecha fija haria RETROCEDER el tiempo de
-    // juego respecto a lo ya guardado, y eso rompe la racha, la edad y la hora
-    // de la escena. Se siembra con la ultima hora vista, si es posterior, para
-    // que el tiempo no vaya nunca hacia atras. Los minutos apagado se pierden
-    // igual (sin RTC no hay forma de saberlos), pero nada se descuadra.
-    uint32_t seed = 1767225600UL;             // RTC virgen de verdad
-    uint32_t seen = pet.savedEpoch();         // usa la NVS que pet ya tiene abierta
+    // Without a backup battery, the PCF85063 loses the time when power is cut. Always seeding
+    // a fixed date would move game time BACKWARDS relative to what is saved, breaking the
+    // streak, the age and the scene time. It is seeded with the last time seen, if later, so
+    // time never goes backwards. The minutes spent off are lost anyway (without an RTC there
+    // is no way to know them), but nothing gets out of sync.
+    uint32_t seed = 1767225600UL;      // truly blank RTC
+    uint32_t seen = pet.savedEpoch();  // uses the NVS that pet already has open
     if (seen > seed) seed = seen;
     rtcSetEpoch(seed);
     e = rtcEpoch();
-    Serial.printf("RTC sin hora: sembrado en %u%s\n", seed,
+    Serial.printf("RTC has no time: starting from %lu%s\n", (unsigned long)seed,
                   seen > 1767225600UL ? " (desde la ultima hora guardada)" : "");
   }
-  // Hora por red, solo si se ha configurado: el arranque ya no espera. La mascota
-  // arranca con el reloj guardado; con credenciales Wi-Fi en NVS se intenta NTP en
-  // segundo plano, y si falla y ya hay un movil emparejado por Bluetooth (BTPAIR)
-  // se anuncia 45 s para que ponga la hora. Sin nada de eso no se enciende ninguna radio.
+  // Network time, only if configured: boot no longer waits. The pet starts with the saved
+  // clock; with Wi-Fi credentials in NVS, NTP is tried in the background, and if it fails
+  // and a phone is already paired over Bluetooth (BTPAIR), it advertises for 45 s so the
+  // phone can set the time. Without any of that, no radio is turned on.
   pet.syncClock(e);
   startBootTimeSync();  // background: Wi-Fi NTP, else the paired phone over BLE
 
-  audioBegin();  // ES8311 + I2S + amplificador (suena un jingle de arranque)
+  audioBegin();  // ES8311 + I2S + amplifier (plays a boot jingle)
 
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
   bootButton.begin(digitalRead(BOOT_BUTTON_PIN) == LOW, millis());
   pwrButton.begin(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis());
-  Serial.println("PWR GPIO3 active high: triple=lock/unlock gap=350ms tap<600ms debounce=25ms; hold 4s=hardware off");
+  Serial.println(
+      "PWR GPIO3 active high: triple=lock/unlock gap=350ms tap<600ms debounce=25ms; hold 4s=hardware off");
   Serial.println("BOOT GPIO0 ready: debounce=25ms single=mute");
   trainingCaptureReady = touchOk && trainingCapture.begin(readTrainingTouch);
   if (!trainingCaptureReady) Serial.println("Strength training: touch capture unavailable");
   lastInteract = millis();
 }
 
-// carga/descarga el sprite de SD cuando cambia la especie
+// loads/unloads the SD sprite when the species changes
 void ensureMon() {
   if (pet.speciesId == monFor && monShinyFor == pet.shiny && !sdDirty) return;
-  // los ficheros recien recibidos pueden incluir un thumbs.bin nuevo, que se
-  // cargaba solo en setup(): sin esto no se veia en la galeria hasta reiniciar
-  if (sdDirty) { thumbs.unload(); thumbs.load(); sdEpoch++; }
+  // newly received files may include a new thumbs.bin, which was loaded only in setup():
+  // without this it did not show in the gallery until reboot
+  if (sdDirty) {
+    thumbs.unload();
+    thumbs.load();
+    sdEpoch++;
+  }
   sdDirty = false;
   monFor = pet.speciesId;
   monShinyFor = pet.shiny;
@@ -322,7 +315,7 @@ void ensureMon() {
   beh.mode = 0;
   beh.until = 0;
   if (pet.speciesId >= 1 && pet.speciesId <= DEX_COUNT) {
-    pmd.load(pet.speciesId, pet.shiny);          // principal: PMD
+    pmd.load(pet.speciesId, pet.shiny);                   // principal: PMD
     if (!pmd.loaded) mon.load(pet.speciesId, pet.shiny);  // respaldo: B/N
   }
 }
@@ -331,18 +324,18 @@ void loop() {
   uint32_t now = millis();
   pet.update(now);
 
-  // el amplificador sigue al estado de sueno (la llamada sale sola si no cambia).
-  // Aqui cubre todas las vias: el boton de luz, el sueno nocturno y el que llega
-  // aplicado desde la progresion offline.
+  // the amplifier follows the sleep state (the call returns early if nothing changed). Here
+  // it covers every path: the light button, night sleep, and the one applied from offline
+  // progression.
   audioSetSleeping(pet.sleeping);
 
-  // avisa con un sonido cuando el bicho pasa a estar listo para evolucionar
-  // (incluye el caso de cumplir al despertar). canEvolveNow es false durmiendo.
+  // plays a sound when the pet becomes ready to evolve (includes the case of becoming ready
+  // on wake-up). canEvolveNow is false while sleeping.
   static bool wasEvoReady = false;
   bool evoReady = pet.wantEvolveButton();
   if (evoReady && !wasEvoReady) sfxPlay(SFX_MEDAL);
   wasEvoReady = evoReady;
-  // aviso sombrio cuando el bicho esta a punto de escaparse por abandono
+  // somber alert when the pet is about to run away from neglect
   static bool wasRunReady = false;
   bool runReady = pet.canRunawayNow();
   if (runReady && !wasRunReady) sfxPlay(SFX_DENY);
@@ -354,33 +347,33 @@ void loop() {
   pollBootButton();
   btTimePoll();
   pollManualTimeSync();
-  now = millis();  // un NTP manual puede haber esperado (con timeouts acotados)
+  now = millis();  // a manual NTP may have waited (with bounded timeouts)
   ensureMon();
   updateScreenLock(now);
   now = millis();  // panel sleep/wake commands include controller settling delays
 
   updateBrightness(now);
 
-  // bateria al limite seguro (sin USB): se guarda la partida y se apaga el PMU antes de que la
-  // celda baje mas; el RTC conserva la hora
+  // battery at the safe limit (no USB): save the game and power off the PMU before the cell
+  // drops further; the RTC keeps the time
   if (batShouldShutdown() && !usbPresent()) {
     pet.flushSave();
     displaySetBrightness(0);
     batPowerOff();
   }
 
-  // vuelca el autoguardado periodico SOLO con la pantalla atenuada/apagada o
-  // durmiendo: la escritura a NVS congela ~1s ambos cores (caché de flash off),
-  // y aqui no hay animacion que se corte ni dedo esperando respuesta. Con 90s
-  // de inactividad la pantalla ya atenua, asi que se vuelca enseguida; el uso
-  // activo persiste igual por los guardados de cada accion (comer/jugar/...).
+  // flush the periodic autosave ONLY with the screen dimmed/off or sleeping: the NVS write
+  // freezes both cores for ~1s (flash cache off), and here there is no animation to cut and
+  // no finger waiting for a response. After 90s of inactivity the screen already dims, so it
+  // is flushed right away; active use is persisted anyway by the saves of each action
+  // (eat/play/...).
   bool lockBlank = false;
   lockBlank = screenLock.blank(millis());
   if (pet.savePending() && (screenOff || lockBlank || dimStage >= 1 || pet.sleeping)) {
     pet.flushSave();
   }
 
-  // anota la hora real cada 30 s (se persiste en cada save del juego)
+  // records the real time every 30 s (persisted on every game save)
   static uint32_t lastClock = 0;
   if (now - lastClock > 30000) {
     lastClock = now;
@@ -388,26 +381,26 @@ void loop() {
     if (e) pet.lastSeenEpoch = e;
   }
 
-  // latido de salud cada 5 min (para el soak test; se descarta si no hay monitor)
+  // health heartbeat every 5 min (for the soak test; dropped if there is no monitor)
   static uint32_t lastHealth = 0;
   if (now - lastHealth > 300000) {
     lastHealth = now;
-    Serial.printf("HEALTH up=%lus heap=%u min=%u bat=%d%% mv=%d chg=%d usb=%d dim=%u off=%d locked=%d\n",
-                  (unsigned long)(now / 1000), ESP.getFreeHeap(), ESP.getMinFreeHeap(),
-                  batPercent(), batMillivolts(), batCharging() ? 1 : 0,
+    Serial.printf("HEALTH up=%lus heap=%lu min=%lu bat=%d%% mv=%d chg=%d usb=%d dim=%u off=%d locked=%d\n",
+                  (unsigned long)(now / 1000), (unsigned long)ESP.getFreeHeap(),
+                  (unsigned long)ESP.getMinFreeHeap(), batPercent(), batMillivolts(), batCharging() ? 1 : 0,
                   usbPresent() ? 1 : 0, dimStage, screenOff ? 1 : 0, screenIsLocked() ? 1 : 0);
   }
 
-  // Ritmo de dibujo (power.h): 10 fps con el bicho en uso, menos cuanto mas rato sin tocar,
-  // 85 ms en juego/saco (margen seguro para que el redibujado no pise el envio DMA del frame
-  // anterior: a 40-65 ms solapaba y causaba flashes negros).
-  // Con la pantalla apagada no se dibuja: a brillo 0 no se ve nada, pero el redibujado y el
-  // flush DMA del framebuffer del lienzo seguian corriendo a 10 fps, y medido son 70 ms de
-  // trabajo por cada 100 (46 de ellos solo el volcado). Cada render repinta la escena
-  // entera, asi que no queda nada a medias; y al quedarse lastRender congelado, el primer
-  // frame tras despertar sale en el acto.
+  // Draw rate (power.h): 10 fps while the pet is in use, less the longer it goes untouched,
+  // 85 ms in game/punching bag (safe margin so the redraw does not overlap the DMA send of
+  // the previous frame: at 40-65 ms it overlapped and caused black flashes). With the screen
+  // off nothing is drawn: at brightness 0 nothing is visible, but the redraw and the DMA
+  // flush of the canvas framebuffer kept running at 10 fps, and measured that is 70 ms of
+  // work per 100 (46 of them just the flush). Each render repaints the whole scene, so
+  // nothing is left half-done; and since lastRender stays frozen, the first frame after
+  // waking is drawn immediately.
   PowerCtx pc = powerCtx(millis());
-  audioSetIdle(!amplifierWanted(pc));  // el amplificador consume en reposo
+  audioSetIdle(!amplifierWanted(pc));  // the amplifier draws power while idle
   batSetPollMs(powerCacheMs(pc));
   uint32_t interval = frameIntervalMs(pc);
   bool drewFrame = false;
@@ -417,7 +410,8 @@ void loop() {
     // renderSack's capture worker has joined: only the loop changes hits/UI.
     if (sackOpen && !screenIsLocked()) drainTrainingTouch();
   }
-  // cede la CPU en los pases que no dibujan: sin esto el loop gira a pleno rendimiento
-  // entre frames; 1 ms no se nota en el tactil (se lee cada 20 ms) y el frame no se retrasa
+  // yields the CPU on passes that do not draw: without this the loop spins at full speed
+  // between frames; 1 ms is not noticeable for touch (read every 20 ms) and the frame is not
+  // delayed
   if (!drewFrame) idleWait(pc);
 }

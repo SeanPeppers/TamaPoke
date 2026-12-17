@@ -29,12 +29,12 @@ static inline int battleDamage(int base, uint16_t atk, uint16_t def) {
   return d < 1 ? 1 : d;
 }
 static inline int attackDamage(uint8_t quality, uint16_t atk, uint16_t def) {
-  static const uint8_t BASE[3] = { 14, 26, 38 };
+  static const uint8_t BASE[3] = {14, 26, 38};
   return battleDamage(BASE[quality], atk, def);
 }
 // A perfect dodge takes no damage.
 static inline int dodgeDamage(uint8_t quality, uint16_t atk, uint16_t def) {
-  static const uint8_t BASE[3] = { 24, 11, 0 };
+  static const uint8_t BASE[3] = {24, 11, 0};
   return quality == 2 ? 0 : battleDamage(BASE[quality], atk, def);
 }
 

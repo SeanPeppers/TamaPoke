@@ -1,6 +1,9 @@
 void startSack() {
   if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
-  if (!trainingCaptureReady) { showControlToast("Touch capture unavailable"); return; }
+  if (!trainingCaptureReady) {
+    showControlToast("Touch capture unavailable");
+    return;
+  }
   trainingCapture.reset();
   sackOpen = true;
   sackUntil = millis() + 10000;
@@ -11,20 +14,20 @@ void startSack() {
 }
 
 void sackTap() {
-  if (!timeLeft(sackUntil)) return;  // ya termino el tiempo
+  if (!timeLeft(sackUntil)) return;  // time is already up
   sackHits++;
-  sackShake = 16;  // sacude el saco
+  sackShake = 16;  // shakes the bag
 }
 
-void drawGameScene();  // prototipo (definida mas abajo)
+void drawGameScene();  // prototype (defined below)
 
 void renderSack() {
   uint32_t now = millis();
-  drawGameScene();  // fondo del habitat
+  drawGameScene();  // habitat background
   bool night = sceneHour() < 6 || sceneHour() >= 20;
   uint16_t ink = night ? UI_INK_NIGHT : UI_INK;
 
-  // pantalla de resultado
+  // result screen
   if (sackOverUntil) {
     if (!timeLeft(sackOverUntil)) {
       leaveSack();
@@ -58,12 +61,12 @@ void renderSack() {
     return;
   }
 
-  // se acabaron los 10 s: aplicar entrenamiento
+  // the 10 s are over: apply the training
   if (!timeLeft(sackUntil)) {
     sackNewHi = (sackHits > pet.strHi);
     sackGain = pet.trainStrength(sackHits);
-    Serial.printf("Strength training: hits=%u input_drops=%lu poll=20ms exit_hold=1000ms\n",
-                  sackHits, (unsigned long)trainingCapture.dropped());
+    Serial.printf("Strength training: hits=%u input_drops=%lu poll=20ms exit_hold=1000ms\n", sackHits,
+                  (unsigned long)trainingCapture.dropped());
     sfxPlay(sackNewHi ? SFX_MEDAL : SFX_PLAY);
     sackOverUntil = now + 3500;
     flushUI();
@@ -77,15 +80,15 @@ void renderSack() {
   // aporreo activo
   sackShake *= 0.84f;
   int off = (int)(sackShake * sinf(now * 0.05f));
-  int sx = CX + off, top = 86, sy = 150;
-  gfx->fillRect(CX - 3, 56, 6, top - 56, ink);          // gancho/cuerda
-  gfx->fillRect(sx - 4, top - 30, 8, 34, ink);          // cadena
+  int sx = CX + off, top = 86;
+  gfx->fillRect(CX - 3, 56, 6, top - 56, ink);                            // gancho/cuerda
+  gfx->fillRect(sx - 4, top - 30, 8, 34, ink);                            // cadena
   gfx->fillRoundRect(sx - 42, top, 84, 150, 26, C565(0xb5, 0x3a, 0x3a));  // saco
   gfx->fillRoundRect(sx - 42, top, 84, 22, 18, C565(0x7e, 0x28, 0x28));   // tapa
   gfx->drawRoundRect(sx - 42, top, 84, 150, 26, ink);
-  gfx->fillRect(sx - 42, top + 70, 84, 4, C565(0x7e, 0x28, 0x28));        // costura
+  gfx->fillRect(sx - 42, top + 70, 84, 4, C565(0x7e, 0x28, 0x28));  // costura
 
-  // contador de golpes
+  // hit counter
   char buf[8];
   snprintf(buf, sizeof(buf), "%u", sackHits);
   gfx->setTextColor(ink);
@@ -97,7 +100,7 @@ void renderSack() {
   setCur(centerX(T(S_HIT_FAST), 2), 322);
   printT(T(S_HIT_FAST));
 
-  // barra de tiempo
+  // time bar
   uint32_t left = sackUntil - now;
   int bw = 280, fw = (int)((uint32_t)bw * left / 10000);
   gfx->fillRoundRect(CX - bw / 2, 350, bw, 16, 5, UI_TRACK);

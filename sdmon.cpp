@@ -16,7 +16,10 @@ static uint8_t *readBlob(File &f, uint32_t maxSize, uint32_t &size) {
   size = f.size();
   if (size < 10 || size > maxSize) return nullptr;
   uint8_t *raw = (uint8_t *)ps_malloc(size);
-  if (!raw || f.read(raw, size) != size) { free(raw); return nullptr; }
+  if (!raw || f.read(raw, size) != size) {
+    free(raw);
+    return nullptr;
+  }
   if (memcmp(raw, "TPKZ", 4) == 0) {
     uint32_t unpacked;
     memcpy(&unpacked, raw + 4, 4);
@@ -28,14 +31,18 @@ static uint8_t *readBlob(File &f, uint32_t maxSize, uint32_t &size) {
     if (out) {
       tinfl_init(inflator);
       size_t inLen = size - 8, outLen = unpacked;
-      tinfl_status st = tinfl_decompress(inflator, raw + 8, &inLen, out, out, &outLen,
-                                         TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF |
-                                             TINFL_FLAG_COMPUTE_ADLER32);
+      tinfl_status st =
+          tinfl_decompress(inflator, raw + 8, &inLen, out, out, &outLen,
+                           TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF |
+                               TINFL_FLAG_COMPUTE_ADLER32);
       ok = st == TINFL_STATUS_DONE && outLen == unpacked;
     }
     free(inflator);
     free(raw);
-    if (!ok) { free(out); return nullptr; }
+    if (!ok) {
+      free(out);
+      return nullptr;
+    }
     size = unpacked;
     return out;
   }
@@ -49,7 +56,7 @@ bool PmdMon::load(uint16_t dexNum, bool shiny) {
   char path[28];
   snprintf(path, sizeof(path), "/mons/p%s%03u.bin", shiny ? "s" : "", dexNum);
   File f = SpriteFS.open(path, FILE_READ);
-  if (!f && shiny) {  // sin shiny PMD: usa el normal
+  if (!f && shiny) {  // no PMD shiny: uses the normal one
     snprintf(path, sizeof(path), "/mons/p%03u.bin", dexNum);
     f = SpriteFS.open(path, FILE_READ);
   }
@@ -66,7 +73,10 @@ bool PmdMon::load(uint16_t dexNum, bool shiny) {
 
   uint8_t nActs = blob[4];
   memcpy(&palCount, blob + 5, 2);
-  if (palCount > 256 || (uint32_t)7 + palCount * 2 > size) { unload(); return false; }
+  if (palCount > 256 || (uint32_t)7 + palCount * 2 > size) {
+    unload();
+    return false;
+  }
   memcpy(pal, blob + 7, palCount * 2);
 
   const uint8_t *p = blob + 7 + palCount * 2;
@@ -74,22 +84,28 @@ bool PmdMon::load(uint16_t dexNum, bool shiny) {
   for (uint8_t i = 0; i < nActs && p + 4 <= end; i++) {
     uint8_t id = p[0], w = p[1], h = p[2], nf = p[3];
     p += 4;
-    if (id >= PMD_NACTS || nf > 24) { unload(); return false; }
-    // valida que ms[] y los datos del frame caben en el blob (archivo truncado)
+    if (id >= PMD_NACTS || nf > 24) {
+      unload();
+      return false;
+    }
+    // checks that ms[] and the frame data fit in the blob (truncated file)
     uint32_t bytes = (uint32_t)nf * 2 + (uint32_t)w * h * nf;
-    if (w == 0 || h == 0 || nf == 0 || p + bytes > end) { unload(); return false; }
+    if (w == 0 || h == 0 || nf == 0 || p + bytes > end) {
+      unload();
+      return false;
+    }
     PmdAct &a = acts[id];
     a.w = w;
     a.h = h;
     a.frames = nf;
     for (uint8_t k = 0; k < nf; k++) {
       a.ms[k] = p[0] | (p[1] << 8);
-      if (a.ms[k] == 0) a.ms[k] = 100;  // nunca 0: pmdFrameAt() giraria sin avanzar
+      if (a.ms[k] == 0) a.ms[k] = 100;  // never 0: pmdFrameAt() would loop without advancing
       p += 2;
     }
     a.data = p;
     p += (uint32_t)w * h * nf;
-    // fila mas baja con contenido en cualquier frame: anclar por los pies
+    // lowest row with content in any frame: anchor by the feet
     uint8_t base = 1;
     for (uint8_t f = 0; f < nf; f++) {
       const uint8_t *fr = a.data + (uint32_t)f * w * h;
@@ -97,13 +113,16 @@ bool PmdMon::load(uint16_t dexNum, bool shiny) {
         bool any = false;
         for (int c = 0; c < w && !any; c++)
           if (fr[r * w + c] != 0xFF) any = true;
-        if (any) { if (r + 1 > base) base = r + 1; break; }
+        if (any) {
+          if (r + 1 > base) base = r + 1;
+          break;
+        }
       }
     }
     a.base = base;
   }
   loaded = true;
-  Serial.printf("cargado %s (%u KB)\n", path, size / 1024);
+  Serial.printf("loaded %s (%lu KB)\n", path, (unsigned long)(size / 1024));
   return true;
 }
 
@@ -139,23 +158,29 @@ bool SceneArt::load(uint8_t b) {
     colours = blob[6];
     ok = w && h && size == 7 + colours * 3 + (uint32_t)w * h;
   }
-  if (!ok) { free(blob); blob = nullptr; }
+  if (!ok) {
+    free(blob);
+    blob = nullptr;
+  }
   return ok;
 }
 
 void SdThumbs::unload() {
-  if (data) { free(data); data = nullptr; }
+  if (data) {
+    free(data);
+    data = nullptr;
+  }
   loaded = false;
   count = 0;
   size = 0;
 }
 
 bool SdThumbs::load() {
-  unload();  // recargar sin fugar el blob anterior
+  unload();  // reload without leaking the previous blob
   if (!sdReady) return false;
   File f = SpriteFS.open("/mons/thumbs.bin", FILE_READ);
   if (!f) {
-    Serial.println("sin thumbs.bin (galeria sin miniaturas)");
+    Serial.println("no thumbs.bin (gallery without thumbnails)");
     return false;
   }
   uint32_t sz;
@@ -168,7 +193,7 @@ bool SdThumbs::load() {
     return false;
   }
   memcpy(&count, data + 4, 2);
-  // la tabla de offsets (uno por especie) debe caber entera en lo leido
+  // the offset table (one per species) must fit entirely in what was read
   if ((uint32_t)6 + 4UL * count > sz) {
     Serial.println("thumbs.bin invalido (tabla de offsets)");
     unload();
@@ -176,7 +201,7 @@ bool SdThumbs::load() {
   }
   size = sz;
   loaded = true;
-  Serial.printf("miniaturas cargadas: %u (%u KB)\n", count, sz / 1024);
+  Serial.printf("thumbnails loaded: %u (%lu KB)\n", count, (unsigned long)(sz / 1024));
   return true;
 }
 
@@ -184,29 +209,29 @@ const uint8_t *SdThumbs::get(int16_t dex) const {
   if (!loaded || dex < 1 || dex > count) return nullptr;
   uint32_t off;
   memcpy(&off, data + 6 + 4 * (dex - 1), 4);
-  // el offset viene del fichero sin comprobar: sin esto, un thumbs.bin truncado
-  // o corrupto hacia leer fuera de la reserva de PSRAM
-  if (off > size - 3) return nullptr;  // la cabecera w,h,palCount debe caber (size >= 10 siempre)
+  // the offset comes from the file unchecked: without this, a truncated
+  // or corrupt thumbs.bin made reads go outside the PSRAM allocation
+  if (off > size - 3) return nullptr;  // the w,h,palCount header must fit (size >= 10 always)
   uint32_t need = 3 + (uint32_t)data[off + 2] * 2 + (uint32_t)data[off] * data[off + 1];
-  if (need > size || off > size - need) return nullptr;  // y el blob entero tambien
+  if (need > size || off > size - need) return nullptr;  // and the whole blob too
   return data + off;
 }
 
-// solo las placas con SDMMC (1.75 original y bola 1.28) pueden formatear; en las demas SDFORMAT da ERR
+// only boards with SDMMC (original 1.75 and 1.28 ball) can format; on the others SDFORMAT gives ERR
 
 bool sdBegin() {
   // Do not auto-format: a failed mount almost always means the LittleFS image
   // has not been flashed yet, and formatting would wipe a later write.
-  // Partition label "storage" matches boards/175c/partitions.csv. Mount at "/littlefs"
+  // Partition label "storage" matches partitions.csv. Mount at "/littlefs"
   // (ESP-IDF VFS rejects "/") ; fs::FS paths like /mons/... are relative to
   // that mount point, so SpriteFS.open() does not need a prefix.
   sdReady = LittleFS.begin(false, "/littlefs", 10, "storage");
   if (sdReady) {
-    Serial.printf("LittleFS montado: %llu KB usados de %llu KB\n",
-                  LittleFS.usedBytes() / 1024ULL, LittleFS.totalBytes() / 1024ULL);
+    Serial.printf("LittleFS mounted: %llu KB used of %llu KB\n", LittleFS.usedBytes() / 1024ULL,
+                  LittleFS.totalBytes() / 1024ULL);
     LittleFS.mkdir("/mons");
   } else {
-    Serial.println("LittleFS no montado (flashea tools/flash_175c.sh --fs o el .img)");
+    Serial.println("LittleFS not mounted (run tools/flash.sh)");
   }
   return sdReady;
 }
@@ -218,7 +243,7 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
   char path[24];
   snprintf(path, sizeof(path), "/mons/%s%03u.bin", shiny ? "s" : "", dexNum);
   File f = SpriteFS.open(path, FILE_READ);
-  if (!f && shiny) {  // sin variante shiny: usa la normal
+  if (!f && shiny) {  // no shiny variant: uses the normal one
     snprintf(path, sizeof(path), "/mons/%03u.bin", dexNum);
     f = SpriteFS.open(path, FILE_READ);
   }
@@ -229,8 +254,8 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
 
   char magic[4];
   uint16_t header[4];
-  if (f.read((uint8_t *)magic, 4) != 4 || memcmp(magic, "TPK1", 4) != 0 ||
-      f.read((uint8_t *)header, 8) != 8) {
+  if (f.read(reinterpret_cast<uint8_t *>(magic), 4) != 4 || memcmp(magic, "TPK1", 4) != 0 ||
+      f.read(reinterpret_cast<uint8_t *>(header), 8) != 8) {
     f.close();
     return false;
   }
@@ -238,13 +263,13 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
   h = header[1];
   frames = header[2];
   frameMs = header[3];
-  // acota dimensiones: evita size desbordado o absurdo con archivo corrupto
-  if (f.read((uint8_t *)&palCount, 2) != 2 || palCount > 256 ||
-      w == 0 || w > 256 || h == 0 || h > 256 || frames == 0 || frames > 64) {
+  // bounds the dimensions: avoids an overflowed or absurd size with a corrupt file
+  if (f.read(reinterpret_cast<uint8_t *>(&palCount), 2) != 2 || palCount > 256 || w == 0 || w > 256 ||
+      h == 0 || h > 256 || frames == 0 || frames > 64) {
     f.close();
     return false;
   }
-  if (f.read((uint8_t *)pal, palCount * 2) != palCount * 2) {
+  if (f.read(reinterpret_cast<uint8_t *>(pal), palCount * 2) != palCount * 2) {
     f.close();
     return false;
   }
@@ -259,18 +284,17 @@ bool SdMon::load(uint16_t dexNum, bool shiny) {
   uint32_t got = f.read(data, size);
   f.close();
   if (got != size) {
-    Serial.printf("%s truncado (%u de %u)\n", path, got, size);
+    Serial.printf("%s cut short (%lu of %lu)\n", path, (unsigned long)got, (unsigned long)size);
     unload();
     return false;
   }
 
-  // zoom entero para que el bicho mida ~200 px de alto en pantalla
+  // integer zoom so the pet is ~200 px tall on screen
   scale = 200 / h;
   if (scale < 2) scale = 2;
   if (scale > 5) scale = 5;
 
-  Serial.printf("cargado %s: %ux%u x%u frames @%ums, escala %u\n",
-                path, w, h, frames, frameMs, scale);
+  Serial.printf("loaded %s: %ux%u x%u frames @%ums, scale %u\n", path, w, h, frames, frameMs, scale);
   loaded = true;
   return true;
 }
@@ -284,12 +308,12 @@ void SdMon::unload() {
 }
 
 // ---------------------------------------------------------------------------
-// Protocolo de carga por USB (para llenar el almacenamiento de sprites (SD o LittleFS) por USB):
-//   PUT <ruta> <bytes>\n  + datos crudos   -> "OK" ... "DONE"
-//   LS\n                                   -> listado de /mons
-//   SDINFO\n                               -> espacio, y si la tarjeta se lee o se puede formatear
-//   SDFORMAT\n                             -> formatea una tarjeta que no monta; si ya se lee, ERR
-// Usar con tools/send_sd.py
+// USB upload protocol (to fill sprite storage (SD or LittleFS) over USB):
+// PUT <path> <bytes>\n  + raw data   -> "OK" ... "DONE"
+// LS\n                                   -> listing of /mons
+// SDINFO\n                               -> space, and whether the card reads or can be formatted
+// SDFORMAT\n                             -> formats a card that does not mount; if it already reads, ERR
+// Use with tools/send_sd.py
 // ---------------------------------------------------------------------------
 
 bool sdSerialCommand(const String &line) {
@@ -302,18 +326,18 @@ bool sdSerialCommand(const String &line) {
       return true;
     }
     if (!path.startsWith("/")) path = "/" + path;
-    // acota la escritura a /mons/: la ruta llega tal cual de la linea serie, sin
-    // sanear, asi que un PUT manipulado podria escribir en cualquier sitio de la
-    // tarjeta. Los dos clientes reales (tools/send_sd.py y web/index.html) ya
-    // mandan nombres con el prefijo mons/.
+    // restricts writes to /mons/: the path arrives as-is from the serial line,
+    // unsanitized, so a crafted PUT could write anywhere on the card. The two real
+    // clients (tools/send_sd.py and web/index.html) already send names with the
+    // mons/ prefix.
     if (!path.startsWith("/mons/") || path.indexOf("..") >= 0) {
       Serial.println("ERR");
       return true;
     }
-    // FILE_WRITE ANADE al final si el fichero ya existe, asi que reintentar uno
-    // que quedo a medias lo alargaba en vez de reemplazarlo: quedaba un sprite
-    // corrupto y mas grande que el original. Importa mas desde que el instalador
-    // reanuda transferencias cortadas, porque reintenta justo los que fallaron.
+    // FILE_WRITE APPENDS if the file already exists, so retrying a half-written
+    // one made it longer instead of replacing it: the sprite ended up corrupt and
+    // larger than the original. It matters more now that the installer resumes
+    // interrupted transfers, because it retries exactly the ones that failed.
     if (SpriteFS.exists(path)) SpriteFS.remove(path);
     File f = SpriteFS.open(path, FILE_WRITE);
     if (!f) {
@@ -328,27 +352,28 @@ bool sdSerialCommand(const String &line) {
       size_t want = remaining > sizeof(buf) ? sizeof(buf) : remaining;
       size_t n = Serial.readBytes(buf, want);
       if (n == 0) break;  // timeout
-      // sin mirar el retorno, una tarjeta llena o con fallo de escritura daba
-      // DONE igualmente y dejaba el fichero truncado en la SD: justo la entrada
-      // corrupta contra la que hay que protegerse luego al cargar el sprite
+      // without checking the return value, a full card or a write failure still gave
+      // DONE and left a truncated file on the SD: exactly the corrupt entry we must
+      // guard against later when loading the sprite
       if (f.write(buf, n) != n) break;
       remaining -= n;
-      Serial.println("#");  // ack: listo para el siguiente bloque
+      Serial.println("#");  // ack: ready for the next block
     }
     f.close();
     Serial.setTimeout(1000);
-    // a medias no sirve: el sprite cortado se quedaba en la tarjeta hasta reintentarlo
+    // a partial file is useless: the cut-off sprite stayed on the card until retried
     if (remaining != 0) SpriteFS.remove(path);
     sdDirty = (remaining == 0);
     Serial.println(remaining == 0 ? "DONE" : "ERR");
     return true;
-  } else if (line == "SDINFO") {  // diagnostico remoto de "no me reconoce la SD"
-    Serial.printf("total=%llu used=%llu\n", (unsigned long long)LittleFS.totalBytes(), (unsigned long long)LittleFS.usedBytes());
-    // el instalador web solo ofrece formatear si ve canformat=1
+  } else if (line == "SDINFO") {  // remote diagnosis of "it does not recognize my SD"
+    Serial.printf("total=%llu used=%llu\n", (unsigned long long)LittleFS.totalBytes(),
+                  (unsigned long long)LittleFS.usedBytes());
+    // the web installer only offers formatting if it sees canformat=1
     Serial.printf("ready=%d canformat=%d\n", sdReady ? 1 : 0, 0);
     Serial.println("DONE");
     return true;
-  } else if (line == "SDFORMAT") {  // formatea a FAT32 una tarjeta que no monta (la borra entera)
+  } else if (line == "SDFORMAT") {  // formats a card that does not mount to FAT32 (erases it entirely)
     Serial.println("ERR");
     return true;
   } else if (line == "LS") {
@@ -356,7 +381,7 @@ bool sdSerialCommand(const String &line) {
     if (dir) {
       File e;
       while ((e = dir.openNextFile())) {
-        Serial.printf("%s %u\n", e.name(), (uint32_t)e.size());
+        Serial.printf("%s %lu\n", e.name(), (unsigned long)e.size());
         e.close();
       }
       dir.close();

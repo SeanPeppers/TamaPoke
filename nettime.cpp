@@ -39,9 +39,7 @@ static void ntpSyncedCb(struct timeval *tv) {
   }
 }
 
-static bool openPrefs(bool ro) {
-  return prefs.begin(kNs, ro);
-}
+static bool openPrefs(bool ro) { return prefs.begin(kNs, ro); }
 
 bool netTimeHasCreds() {
   if (!openPrefs(true)) return false;
@@ -166,7 +164,8 @@ static void fetchWeather() {
       jsonNumber(buf, nullptr, "latitude", &lat) && jsonNumber(buf, nullptr, "longitude", &lon)) {
     char url[160];
     snprintf(url, sizeof(url),
-             "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f&current=temperature_2m,weather_code",
+             "https://api.open-meteo.com/v1/"
+             "forecast?latitude=%.1f&longitude=%.1f&current=temperature_2m,weather_code",
              lat, lon);
     if (httpsGet(url, buf, sizeof(buf)) && jsonNumber(buf, "\"current\":", "weather_code", &code) &&
         jsonNumber(buf, "\"current\":", "temperature_2m", &temp)) {
@@ -189,8 +188,10 @@ static bool ntpFetch(const String &ssid, const String &pass, uint32_t *epochOut)
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  if (pass.length() == 0) WiFi.begin(ssid.c_str());
-  else WiFi.begin(ssid.c_str(), pass.c_str());
+  if (pass.length() == 0)
+    WiFi.begin(ssid.c_str());
+  else
+    WiFi.begin(ssid.c_str(), pass.c_str());
 
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < kConnectMs) {
@@ -198,14 +199,13 @@ static bool ntpFetch(const String &ssid, const String &pass, uint32_t *epochOut)
   }
   if (WiFi.status() != WL_CONNECTED) {
     lastResult = "connect-fail";
-    Serial.printf("Wi-Fi connect fail (status=%d, %lums)\n",
-                  (int)WiFi.status(), (unsigned long)(millis() - t0));
+    Serial.printf("Wi-Fi connect fail (status=%d, %lums)\n", (int)WiFi.status(),
+                  (unsigned long)(millis() - t0));
     ntpFail("no Wi-Fi");
     wifiOff();
     return false;
   }
-  Serial.printf("Wi-Fi ok ip=%s (%lums)\n",
-                WiFi.localIP().toString().c_str(),
+  Serial.printf("Wi-Fi ok ip=%s (%lums)\n", WiFi.localIP().toString().c_str(),
                 (unsigned long)(millis() - t0));
   Serial.flush();
 
@@ -385,11 +385,8 @@ bool netSerialCommand(const String &line) {
   }
   if (line == "WIFI?") {
     String ssid = netTimeSsid();
-    Serial.printf("ssid=%s configured=%d last=%s rtc=%lu wifi=%s\n",
-                  ssid.length() ? ssid.c_str() : "(none)",
-                  ssid.length() > 0 ? 1 : 0,
-                  lastResult,
-                  (unsigned long)rtcEpoch(),
+    Serial.printf("ssid=%s configured=%d last=%s rtc=%lu wifi=%s\n", ssid.length() ? ssid.c_str() : "(none)",
+                  ssid.length() > 0 ? 1 : 0, lastResult, (unsigned long)rtcEpoch(),
                   WiFi.getMode() == WIFI_OFF ? "off" : "on");
     Serial.println("DONE");
     return true;

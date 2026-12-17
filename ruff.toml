@@ -1,9 +1,9 @@
-# Lint config for tools/ (the project's Python tooling), wired into CI
-# (.github/workflows/ci.yml). Scoped to pyflakes (F: unused imports, undefined
-# names, unused variables, unused local assignments...) rather than
-# pycodestyle style rules: the scripts here predate any line-length or style
-# convention, and a full style pass across tools/ is separate, larger work
-# than wiring up a correctness-focused CI lint gate. Broaden `select` once (if)
-# the codebase is brought up to a shared style first.
+# Lint config for tools/. Run by tools/check.sh and in CI.
+line-length = 110
+
 [lint]
-select = ["F"]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+# Data tables keep one entry per line by hand; formatting would hide their shape.
+[format]
+exclude = ["dex_data.py", "dex_gens.py", "dex_names.py", "dex_stats.py"]

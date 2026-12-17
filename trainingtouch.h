@@ -10,7 +10,7 @@ class TrainingTouch {
   static constexpr int EXIT_X = 153, EXIT_Y = 384, EXIT_W = 160, EXIT_H = 48;
   static constexpr uint32_t EXIT_HOLD_MS = 1000;
   static constexpr uint32_t REPORT_GAP_MS = 100;  // a missing stream cannot complete a hold
-  static constexpr uint32_t POLL_MS = 20;  // restore the hardware-tested SensorLib cadence
+  static constexpr uint32_t POLL_MS = 20;         // restore the hardware-tested SensorLib cadence
 
   static constexpr bool onPanel(int x, int y) {
     return x >= 0 && x <= 466 && y >= 0 && y <= 466 &&
@@ -20,7 +20,9 @@ class TrainingTouch {
     return x >= EXIT_X && x < EXIT_X + EXIT_W && y >= EXIT_Y && y < EXIT_Y + EXIT_H;
   }
   constexpr void reset(bool requireRelease = false) {
-    down_ = false; blocked_ = requireRelease; exitArmed_ = false;
+    down_ = false;
+    blocked_ = requireRelease;
+    exitArmed_ = false;
     exitStart_ = lastReport_ = 0;
   }
   constexpr bool down() const { return down_; }
@@ -38,7 +40,10 @@ class TrainingTouch {
     if (down_ && now - lastReport_ > REPORT_GAP_MS) exitArmed_ = false;
     down_ = pressed;
     lastReport_ = now;
-    if (!pressed) { exitArmed_ = false; return NONE; }
+    if (!pressed) {
+      exitArmed_ = false;
+      return NONE;
+    }
     if (start) {
       exitArmed_ = onPanel(x, y) && inExit(x, y);
       exitStart_ = now;
@@ -53,6 +58,7 @@ class TrainingTouch {
     }
     return NONE;
   }
+
  private:
   bool down_ = false, blocked_ = false, exitArmed_ = false;
   uint32_t exitStart_ = 0, lastReport_ = 0;
@@ -81,23 +87,42 @@ constexpr TrainingReport decodeTrainingReport(const uint8_t *b, size_t n) {
   r.valid = true;
   r.kind = TrainingReport::EMPTY;
   if (b[0] == 0xAB || b[6] != 0xAB) return r;
-  if (b[0] == 0) { r.kind = TrainingReport::RELEASE; return r; }
-  if (b[4] & 0x80) { r.kind = TrainingReport::COVER; return r; }
+  if (b[0] == 0) {
+    r.kind = TrainingReport::RELEASE;
+    return r;
+  }
+  if (b[4] & 0x80) {
+    r.kind = TrainingReport::COVER;
+    return r;
+  }
   uint8_t count = b[5] & 0x7F;
   if (count > 2) return r;
-  if (!count) { r.kind = TrainingReport::RELEASE; return r; }
+  if (!count) {
+    r.kind = TrainingReport::RELEASE;
+    return r;
+  }
   // Like SensorLib, choose the FIRST ACTIVE point, not blindly record zero.
   // For two fingers the first slot may be up while the second is still down.
   for (uint8_t i = 0; i < count; ++i) {
     size_t offset = i ? 7 : 0;
-    if (n < offset + 5) { r.valid = false; r.kind = TrainingReport::ERROR; return r; }
+    if (n < offset + 5) {
+      r.valid = false;
+      r.kind = TrainingReport::ERROR;
+      return r;
+    }
     const uint8_t *p = b + offset;
     if ((p[0] & 0x0F) != 0x06 || (p[0] >> 4) >= 2) continue;
     int x = (p[1] << 4) | (p[3] >> 4);
     int y = (p[2] << 4) | (p[3] & 0x0F);
-    if (x > 466 || y > 466) { r.valid = false; r.kind = TrainingReport::ERROR; return r; }
-    r.pressed = true; r.kind = TrainingReport::CONTACT;
-    r.x = (int16_t)(466 - x); r.y = (int16_t)(466 - y);
+    if (x > 466 || y > 466) {
+      r.valid = false;
+      r.kind = TrainingReport::ERROR;
+      return r;
+    }
+    r.pressed = true;
+    r.kind = TrainingReport::CONTACT;
+    r.x = (int16_t)(466 - x);
+    r.y = (int16_t)(466 - y);
     return r;
   }
   r.kind = TrainingReport::RELEASE;

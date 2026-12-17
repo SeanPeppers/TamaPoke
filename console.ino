@@ -5,8 +5,7 @@ void handleSerial() {
   if (line.length() == 0) return;
   if (line == "LOCK?") {
     Serial.printf("LOCK locked=%d panel_sleep=%d pwr=%d\n", screenLock.locked() ? 1 : 0,
-                  panelSleeping ? 1 : 0,
-                  digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED ? 1 : 0);
+                  panelSleeping ? 1 : 0, digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED ? 1 : 0);
     return;
   }
   if (sdSerialCommand(line)) return;
@@ -17,7 +16,10 @@ void handleSerial() {
     Serial.println("ERR Wi-Fi time sync running, try again in a moment");  // Wi-Fi and BLE never overlap
     return;
   }
-  if (line == "BTPAIR") { startTimePairing(); return; }
+  if (line == "BTPAIR") {
+    startTimePairing();
+    return;
+  }
   if (line == "BTSYNC" || line == "BTCLR") {
     manualSyncState = SYNC_IDLE;
     pairingFeedback = false;
@@ -25,14 +27,16 @@ void handleSerial() {
   if (btSerialCommand(line)) return;
 
   if (line == "HATCH") {
-    pet.eggTap(); pet.eggTap(); pet.eggTap();
+    pet.eggTap();
+    pet.eggTap();
+    pet.eggTap();
     Serial.println("DONE");
   } else if (line.startsWith("SPEC ")) {
     int n = line.substring(5).toInt();
     if (n >= 1 && n <= DEX_COUNT) {
       pet.prevSpeciesId = pet.speciesId;
       pet.speciesId = n;
-      Serial.printf("especie #%d %s\n", n, DEX_TBL[n].name);
+      Serial.printf("species #%d %s\n", n, DEX_TBL[n].name);
     }
     Serial.println("DONE");
   } else if (line.startsWith("LVL ")) {
@@ -42,11 +46,11 @@ void handleSerial() {
     uint32_t e = (uint32_t)line.substring(5).toInt();
     rtcSetEpoch(e);
     pet.setClock(e);
-    Serial.printf("rtc=%u\n", rtcEpoch());
+    Serial.printf("rtc=%lu\n", (unsigned long)rtcEpoch());
     Serial.println("DONE");
-  } else if (line.startsWith("RTCSET ")) {  // solo RTC (simular apagados en pruebas)
+  } else if (line.startsWith("RTCSET ")) {  // RTC only (simulate power-offs in tests)
     rtcSetEpoch((uint32_t)line.substring(7).toInt());
-    Serial.printf("rtc=%u\n", rtcEpoch());
+    Serial.printf("rtc=%lu\n", (unsigned long)rtcEpoch());
     Serial.println("DONE");
   } else if (line == "TIME") {
     uint32_t epoch = rtcEpoch();
@@ -66,11 +70,16 @@ void handleSerial() {
     int a = line.substring(sp + 1, sp2).toInt(), b = line.substring(sp2 + 1).toInt();
     wakeUI();
     if (line[0] == 'T') {
-      if (gameOpen) gamePress(a, b);
-      else onTap(a, b);
-    } else if (gameOpen) gameFlick(a, b);
-    else if (abs(a) > abs(b)) onSwipe(a > 0 ? 1 : -1);
-    else onSwipeV(b > 0 ? 1 : -1);
+      if (gameOpen)
+        gamePress(a, b);
+      else
+        onTap(a, b);
+    } else if (gameOpen)
+      gameFlick(a, b);
+    else if (abs(a) > abs(b))
+      onSwipe(a > 0 ? 1 : -1);
+    else
+      onSwipeV(b > 0 ? 1 : -1);
     Serial.println("DONE");
   } else if (line.startsWith("WX ")) {  // WX <kind 0..5, 9 = none> <month 1..12, 0 = real>
     int kind = line.substring(3, 4).toInt();
@@ -98,14 +107,14 @@ void handleSerial() {
     if (!galleryOpen) galleryPmd.unload();
     Serial.println("DONE");
   } else if (line == "EGGS") {
-    // simula 20 tiradas de huevo (no cambia el estado del juego)
+    // simulates 20 egg rolls (does not change the game state)
     for (int i = 0; i < 20; i++) {
       int16_t d = pet.pickEggSpecies();
       Serial.printf("%d:%s(r%u) ", d, DEX_TBL[d].name, DEX_TBL[d].rarity);
     }
     Serial.println();
     Serial.println("DONE");
-  } else if (line == "SHINY") {  // alterna shiny del actual (pruebas)
+  } else if (line == "SHINY") {  // toggles shiny on the current one (tests)
     pet.shiny = !pet.shiny;
     Serial.printf("shiny=%d\n", pet.shiny);
     Serial.println("DONE");
@@ -113,7 +122,7 @@ void handleSerial() {
     pet.rename(line.substring(5).c_str());
     Serial.printf("nick=%s\n", pet.nick);
     Serial.println("DONE");
-  } else if (line == "CAREDAY") {  // simula un dia nuevo cuidado (pruebas)
+  } else if (line == "CAREDAY") {  // simulates a new cared-for day (tests)
     pet.setClock(pet.lastSeenEpoch + 86400);
     pet.caress();
     Serial.printf("streak=%u bond=%u medals=0x%X\n", pet.streak, pet.bond, pet.medals);
@@ -125,13 +134,13 @@ void handleSerial() {
     pet.startRunaway();
     Serial.println("DONE");
   } else if (line == "BEEP") {
-    sfxPlay(SFX_HATCH);  // prueba de audio
+    sfxPlay(SFX_HATCH);  // audio test
     Serial.println("DONE");
   } else if (line == "ABANDON") {
-    pet.dbgRunawayReady();  // fuerza el estado "lista para escaparse" (test del boton)
+    pet.dbgRunawayReady();  // forces the "ready to run away" state (button test)
     Serial.println("DONE");
   } else if (line == "WIPE") {
-    pet.factoryReset();     // borra NVS y reinicia -> partida nueva (eleccion de inicial)
+    pet.factoryReset();  // erases NVS and reboots -> new game (starter choice)
     Serial.println("DONE");
     delay(100);
     ESP.restart();
@@ -143,26 +152,26 @@ void handleSerial() {
     Serial.println("DONE");
   } else if (line == "TRAINTRACE ON" || line == "TRAINTRACE OFF" || line == "TRAINTRACE?") {
     if (line != "TRAINTRACE?") trainingCapture.setTracing(line == "TRAINTRACE ON");
-    Serial.printf("TRAINTRACE %s poll=20ms trace_drops=%lu kind=0:error,1:contact,2:release,3:empty,4:cover\n",
-                  trainingCapture.tracing() ? "ON" : "OFF", (unsigned long)trainingCapture.traceDropped());
+    Serial.printf(
+        "TRAINTRACE %s poll=20ms trace_drops=%lu kind=0:error,1:contact,2:release,3:empty,4:cover\n",
+        trainingCapture.tracing() ? "ON" : "OFF", (unsigned long)trainingCapture.traceDropped());
     Serial.println("DONE");
   } else if (line == "HEALTH") {
-    Serial.printf("up=%lus heap=%u min=%u sd=%d mon=%d\n",
-                  (unsigned long)(millis() / 1000), ESP.getFreeHeap(),
-                  ESP.getMinFreeHeap(), sdReady, pmd.loaded || mon.loaded);
+    Serial.printf("up=%lus heap=%lu min=%lu sd=%d mon=%d\n", (unsigned long)(millis() / 1000),
+                  (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap(), sdReady,
+                  pmd.loaded || mon.loaded);
     Serial.println("DONE");
   } else if (line == "STATS") {
-    Serial.printf("spec=%d nv=%u com=%u fel=%u ene=%u lim=%u desc=%u sd=%d mon=%d bat=%d usb=%d rtc=%u\n",
-                  pet.speciesId, pet.level(), pet.fullness, pet.joy, pet.energy,
-                  pet.hygiene, pet.careMistakes, sdReady, mon.loaded,
-                  batPercent(), usbPresent(), rtcEpoch());
-    Serial.printf("peso=%u fue=%u def=%u vel=%u genes=%u/%u/%u tr=%u/%u/%u baya=%d\n",
-                  pet.weight, pet.atkStat(), pet.defStat(), pet.speStat(),
-                  pet.geneAtk, pet.geneDef, pet.geneSpe,
+    Serial.printf(
+        "species=%d level=%u food=%u joy=%u energy=%u hygiene=%u neglect=%u sprites=%d mon=%d bat=%d usb=%d "
+        "sleep=%d rtc=%lu\n",
+        pet.speciesId, pet.level(), pet.fullness, pet.joy, pet.energy, pet.hygiene, pet.careMistakes, sdReady,
+        mon.loaded, batPercent(), usbPresent(), pet.sleeping, (unsigned long)rtcEpoch());
+    Serial.printf("weight=%u atk=%u def=%u spe=%u genes=%u/%u/%u training=%u/%u/%u berry=%d\n", pet.weight,
+                  pet.atkStat(), pet.defStat(), pet.speStat(), pet.geneAtk, pet.geneDef, pet.geneSpe,
                   pet.trAtk, pet.trDef, pet.trSpe, pet.berryKnown);
-    Serial.printf("shiny=%d streak=%u/%u bond=%u medals=0x%X(%u) nick=%s\n",
-                  pet.shiny, pet.streak, pet.bestStreak, pet.bond, pet.medals,
-                  pet.totalMedals, pet.nick);
+    Serial.printf("shiny=%d streak=%u/%u bond=%u medals=0x%X(%u) nick=%s\n", pet.shiny, pet.streak,
+                  pet.bestStreak, pet.bond, pet.medals, pet.totalMedals, pet.nick);
     Serial.println("DONE");
   }
 }

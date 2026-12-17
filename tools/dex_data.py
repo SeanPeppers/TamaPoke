@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Fuente unica de datos de la Pokedex gen 1 para TamaPoke.
 
 Cada entrada: (num, slug, nombre_pantalla, tipo, evoluciona_a, nivel)
@@ -165,7 +164,7 @@ DEX_GEN1 = [
     (130, 'gyarados', 'GYARADOS', 'agua', 0, 0),
     (131, 'lapras', 'LAPRAS', 'agua', 0, 0),
     (132, 'ditto', 'DITTO', 'normal', 0, 0),
-    (133, 'eevee', 'EEVEE', 'normal', 134, 30),  # rama al azar en el juego
+    (133, 'eevee', 'EEVEE', 'normal', 134, 30),  # random branch in the game
     (134, 'vaporeon', 'VAPOREON', 'agua', 0, 0),
     (135, 'jolteon', 'JOLTEON', 'electrico', 0, 0),
     (136, 'flareon', 'FLAREON', 'fuego', 0, 0),
@@ -186,10 +185,10 @@ DEX_GEN1 = [
     (151, 'mew', 'MEW', 'psiquico', 0, 0),
 ]
 
-# el primer huevo de la partida siempre es un inicial clasico
+# the first egg of a game is always a classic starter
 CLASSIC = [1, 4, 7, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393]
 
-# rarezas de las formas base (lo que no este aqui y sea base = comun)
+# rarities of the base forms (anything not listed here and base = common)
 RARE_GEN1 = {58, 77, 83, 88, 95, 106, 107, 108, 111, 113, 114, 115, 122, 123,
         124, 125, 126, 127, 128, 131, 132, 137, 138, 140, 142, 143, 147}
 LEGENDARY_GEN1 = {144, 145, 146, 150, 151}

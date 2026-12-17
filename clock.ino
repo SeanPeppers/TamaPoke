@@ -1,6 +1,6 @@
-// El usuario pone su hora LOCAL. Sin zona horaria (lo normal) se usa tal cual,
-// como siempre; con una zona puesta (TZ) se convierte a UTC con mktime.
-// Preserva el dia local (no rompe racha/edad) y no aplica envejecimiento.
+// The user sets their LOCAL time. Without a time zone (the normal case) it is used as is,
+// as always; with a zone set (TZ) it is converted to UTC with mktime. Preserves the local
+// day (does not break streak/age) and applies no aging.
 
 void openClock() {
   uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
@@ -17,28 +17,28 @@ void applyClock() {
 }
 
 void drawClockBtn(int x, int y, const char *l) {
-  gfx->fillRoundRect(x, y, 58, 58, 12, UI_WHITE);
-  gfx->drawRoundRect(x, y, 58, 58, 12, UI_INK);
-  gfx->setTextColor(UI_INK);
+  gfx->fillRoundRect(x, y, 58, 58, 12, MENU_PANEL);
+  gfx->drawRoundRect(x, y, 58, 58, 12, MENU_LINE);
+  gfx->setTextColor(MENU_INK);
   setSize(4);
   setCur(x + 17, y + 15);
   printT(l);
 }
 
-// tres barras crecientes (brillo, volumen); las `lit` primeras van rellenas
+// three growing bars (brightness, volume); the first `lit` ones are filled
 static void drawLevelBars(int x, int lit) {
   for (int i = 0; i < 3; i++) {
     int bh = 8 + i * 5, bx = x + i * 14, by = LANG_PILL_Y + LANG_PILL_H - 6 - bh;
     if (i < lit) gfx->fillRect(bx, by, 9, bh, UI_BAR_OK);
-    gfx->drawRect(bx, by, 9, bh, UI_INK);
+    gfx->drawRect(bx, by, 9, bh, MENU_LINE);
   }
 }
 
 void renderClock() {
   gfx->fillScreen(RGB565_BLACK);
-  fillBackdrop(UI_BG_DAY);
-  drawBattery(UI_INK);
-  gfx->setTextColor(UI_INK);
+  fillBackdrop(MENU_BG);
+  drawBattery(MENU_INK);
+  gfx->setTextColor(MENU_INK);
   setSize(3);
   setCur(centerX(T(S_SET_TIME), 3), 44);
   printT(T(S_SET_TIME));
@@ -49,45 +49,45 @@ void renderClock() {
   setCur(CX - 105, 108);
   printT(t);
 
-  drawClockBtn(104, 190, "-");  // hora -
-  drawClockBtn(170, 190, "+");  // hora +
+  drawClockBtn(104, 190, "-");  // hour -
+  drawClockBtn(170, 190, "+");  // hour +
   drawClockBtn(252, 190, "-");  // min -
   drawClockBtn(318, 190, "+");  // min +
   setSize(2);
-  gfx->setTextColor(UI_TRACK);
+  gfx->setTextColor(MENU_DIM);
   setCur(120, 256);
   printT(T(S_HOUR));
   setCur(276, 256);
   printT(T(S_MIN));
 
-  // sonido (izquierda de la fila): un altavoz y tres barras con el volumen, o una X si esta apagado
-  gfx->fillRoundRect(SND_PILL_X, LANG_PILL_Y, SND_PILL_W, LANG_PILL_H, 8, UI_WHITE);
-  gfx->drawRoundRect(SND_PILL_X, LANG_PILL_Y, SND_PILL_W, LANG_PILL_H, 8, UI_INK);
+  // sound (left of the row): a speaker and three bars showing the volume, or an X if off
+  gfx->fillRoundRect(SND_PILL_X, LANG_PILL_Y, SND_PILL_W, LANG_PILL_H, 8, MENU_PANEL);
+  gfx->drawRoundRect(SND_PILL_X, LANG_PILL_Y, SND_PILL_W, LANG_PILL_H, 8, MENU_LINE);
   {
     int sx = SND_PILL_X + 18, sy = LANG_PILL_Y + LANG_PILL_H / 2;
-    gfx->fillRect(sx, sy - 4, 5, 8, UI_INK);                           // cuerpo del altavoz
-    gfx->fillTriangle(sx + 4, sy, sx + 12, sy - 9, sx + 12, sy + 9, UI_INK);  // bocina
+    gfx->fillRect(sx, sy - 4, 5, 8, MENU_INK);                                  // speaker body
+    gfx->fillTriangle(sx + 4, sy, sx + 12, sy - 9, sx + 12, sy + 9, MENU_INK);  // horn
     if (audioEnabled()) {
       drawLevelBars(SND_PILL_X + 46, VOL_LEVELS - audioVolume());
     } else {
       int xx = SND_PILL_X + 58;
-      for (int d = -1; d <= 1; d++) {  // X de 3 px de grueso
+      for (int d = -1; d <= 1; d++) {  // X 3 px thick
         gfx->drawLine(xx - 7 + d, sy - 7, xx + 7 + d, sy + 7, UI_BAR_BAD);
         gfx->drawLine(xx - 7 + d, sy + 7, xx + 7 + d, sy - 7, UI_BAR_BAD);
       }
     }
   }
 
-  // nivel de brillo (centro de la fila): un sol y tres barras, las encendidas son el nivel
-  gfx->fillRoundRect(BRI_PILL_X, LANG_PILL_Y, BRI_PILL_W, LANG_PILL_H, 8, UI_WHITE);
-  gfx->drawRoundRect(BRI_PILL_X, LANG_PILL_Y, BRI_PILL_W, LANG_PILL_H, 8, UI_INK);
+  // brightness level (center of the row): a sun and three bars, the lit ones are the level
+  gfx->fillRoundRect(BRI_PILL_X, LANG_PILL_Y, BRI_PILL_W, LANG_PILL_H, 8, MENU_PANEL);
+  gfx->drawRoundRect(BRI_PILL_X, LANG_PILL_Y, BRI_PILL_W, LANG_PILL_H, 8, MENU_LINE);
   {
     int sx = BRI_PILL_X + 26, sy = LANG_PILL_Y + LANG_PILL_H / 2;
-    gfx->fillCircle(sx, sy, 5, UI_INK);
-    static const int8_t RAY[8][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1} };
+    gfx->fillCircle(sx, sy, 5, MENU_INK);
+    static const int8_t RAY[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
     for (int i = 0; i < 8; i++) {
-      int k = i < 4 ? 8 : 6, e = i < 4 ? 11 : 9;  // las diagonales algo mas cortas
-      gfx->drawLine(sx + RAY[i][0] * k, sy + RAY[i][1] * k, sx + RAY[i][0] * e, sy + RAY[i][1] * e, UI_INK);
+      int k = i < 4 ? 8 : 6, e = i < 4 ? 11 : 9;  // the diagonals slightly shorter
+      gfx->drawLine(sx + RAY[i][0] * k, sy + RAY[i][1] * k, sx + RAY[i][0] * e, sy + RAY[i][1] * e, MENU_INK);
     }
     drawLevelBars(BRI_PILL_X + 52, BRIGHT_LEVELS - userDim);
   }
@@ -95,17 +95,17 @@ void renderClock() {
   drawLangPill(LANG_PILL_X, LANG_PILL_Y);
 
   gfx->fillRoundRect(133, 340, 200, 48, 14, UI_BAR_OK);
-  gfx->setTextColor(UI_BG_DAY);
+  gfx->setTextColor(UI_WHITE);
   setSize(3);
   setCur(CX - 18, 352);
   printT("OK");
 
-  gfx->setTextColor(UI_TRACK);
+  gfx->setTextColor(MENU_DIM);
   setSize(2);
   setCur(centerX(T(S_CLOCK_CANCEL), 2), 410);
   printT(T(S_CLOCK_CANCEL));
 
-  // version del firmware (discreta, abajo del todo)
+  // firmware version (discreet, at the very bottom)
   char ver[20];
   snprintf(ver, sizeof(ver), "TamaPoke v%s", FW_VERSION);
   setSize(1);
@@ -115,11 +115,15 @@ void renderClock() {
 }
 
 void clockTap(int16_t x, int16_t y) {
-  if (y >= 190 && y <= 248) {  // fila de botones +/-
-    if (x >= 104 && x < 162) clockH = (clockH + 23) % 24;
-    else if (x >= 170 && x < 228) clockH = (clockH + 1) % 24;
-    else if (x >= 252 && x < 310) clockM = (clockM + 59) % 60;
-    else if (x >= 318 && x < 376) clockM = (clockM + 1) % 60;
+  if (y >= 190 && y <= 248) {  // row of +/- buttons
+    if (x >= 104 && x < 162)
+      clockH = (clockH + 23) % 24;
+    else if (x >= 170 && x < 228)
+      clockH = (clockH + 1) % 24;
+    else if (x >= 252 && x < 310)
+      clockM = (clockM + 59) % 60;
+    else if (x >= 318 && x < 376)
+      clockM = (clockM + 1) % 60;
     return;
   }
   if (y >= LANG_PILL_Y && y <= LANG_PILL_Y + LANG_PILL_H) {
@@ -132,7 +136,7 @@ void clockTap(int16_t x, int16_t y) {
       } else {
         audioSetEnabled(false);
       }
-      if (audioEnabled()) sfxPlay(SFX_TAP);    // se oye el nivel nuevo
+      if (audioEnabled()) sfxPlay(SFX_TAP);  // the new level is heard
       return;
     }
     if (x >= BRI_PILL_X && x < BRI_PILL_X + BRI_PILL_W) {  // cicla brillo: alto, medio, bajo
@@ -146,10 +150,13 @@ void clockTap(int16_t x, int16_t y) {
     }
     if (x >= LANG_PILL_X && x < LANG_PILL_X + LANG_PILL_W) {  // cicla idioma
       setLang((Lang)((gLang + 1) % LANG_COUNT));
-      applyLangFont();  // la fuente cambia con el idioma
+      applyLangFont();  // the font changes with the language
       sfxPlay(SFX_TAP);
       return;
     }
   }
-  if (y >= 340 && y <= 388 && x >= 133 && x <= 333) { applyClock(); return; }
+  if (y >= 340 && y <= 388 && x >= 133 && x <= 333) {
+    applyClock();
+    return;
+  }
 }

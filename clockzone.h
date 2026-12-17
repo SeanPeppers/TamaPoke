@@ -75,13 +75,21 @@ constexpr bool clockEpochInWindow(uint32_t e, uint32_t floor) {
 // before timezones existed, so OK always sets the hour and can always close.
 inline void clockEditFields(uint32_t e, int &hour, int &min) {
   struct tm local = {};
-  if (clockLocalTime(e, local)) { hour = local.tm_hour; min = local.tm_min; }
-  else { hour = (int)((e / 3600) % 24); min = (int)((e / 60) % 60); }
+  if (clockLocalTime(e, local)) {
+    hour = local.tm_hour;
+    min = local.tm_min;
+  } else {
+    hour = (int)((e / 3600) % 24);
+    min = (int)((e / 60) % 60);
+  }
 }
 inline uint32_t clockEditEpoch(uint32_t base, int hour, int min) {
   struct tm local = {};
   if (clockLocalTime(base, local)) {
-    local.tm_hour = hour; local.tm_min = min; local.tm_sec = 0; local.tm_isdst = -1;
+    local.tm_hour = hour;
+    local.tm_min = min;
+    local.tm_sec = 0;
+    local.tm_isdst = -1;
     time_t converted = mktime(&local);
     if (converted > 0 && (uint64_t)converted <= 0xFFFFFFFFULL) return (uint32_t)converted;
   }

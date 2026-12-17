@@ -12,35 +12,36 @@ estilo que la pantalla principal. Formato TPTH (little-endian):
 
   python3 tools/make_thumbs.py
 """
+
 import os
 import struct
 
-DIR = os.path.join(os.path.dirname(__file__), 'sdcard', 'mons')
+DIR = os.path.join(os.path.dirname(__file__), "sdcard", "mons")
 CELL = 40
 COUNT = 493
 
 
 def read_pmd_idle_frame0(path):
     """Frame 0 de la accion Idle (id 0 = vista frontal) de un sprite PMD TPK2."""
-    with open(path, 'rb') as f:
+    with open(path, "rb") as f:
         buf = f.read()
-    if buf[:4] != b'TPK2':
-        raise ValueError('magic TPK2')
+    if buf[:4] != b"TPK2":
+        raise ValueError("magic TPK2")
     nacts = buf[4]
-    (palcount,) = struct.unpack_from('<H', buf, 5)
-    pal = list(struct.unpack_from(f'<{palcount}H', buf, 7))
+    (palcount,) = struct.unpack_from("<H", buf, 5)
+    pal = list(struct.unpack_from(f"<{palcount}H", buf, 7))
     p = 7 + palcount * 2
     for _ in range(nacts):
         aid, w, h, nf = buf[p], buf[p + 1], buf[p + 2], buf[p + 3]
         p += 4 + nf * 2  # cabecera + ms[]
-        if aid == 0:     # PMD_IDLE
-            return w, h, pal, buf[p:p + w * h]  # frame 0
+        if aid == 0:  # PMD_IDLE
+            return w, h, pal, buf[p : p + w * h]  # frame 0
         p += w * h * nf
-    raise ValueError('sin accion Idle (id 0)')
+    raise ValueError("sin accion Idle (id 0)")
 
 
 def shrink(w, h, pal, data):
-    # escala a CELL x CELL con vecino mas cercano, conservando aspecto
+    # scales to CELL x CELL with nearest neighbor, keeping aspect ratio
     scale = min(CELL / w, CELL / h, 1.0)
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
     out = bytearray()
@@ -65,13 +66,13 @@ def shrink(w, h, pal, data):
 def main():
     blobs = []
     for dex in range(1, COUNT + 1):
-        path = os.path.join(DIR, f'p{dex:03d}.bin')
+        path = os.path.join(DIR, f"p{dex:03d}.bin")
         w, h, pal, data = read_pmd_idle_frame0(path)
         nw, nh, npal, ndata = shrink(w, h, pal, data)
         if len(npal) > 255:
-            raise ValueError(f'{dex}: paleta {len(npal)}')
-        blob = struct.pack('<3B', nw, nh, len(npal))
-        blob += struct.pack(f'<{len(npal)}H', *npal)
+            raise ValueError(f"{dex}: paleta {len(npal)}")
+        blob = struct.pack("<3B", nw, nh, len(npal))
+        blob += struct.pack(f"<{len(npal)}H", *npal)
         blob += ndata
         blobs.append(blob)
 
@@ -81,15 +82,15 @@ def main():
         offsets.append(pos)
         pos += len(b)
 
-    out = os.path.join(DIR, 'thumbs.bin')
-    with open(out, 'wb') as f:
-        f.write(b'TPTH')
-        f.write(struct.pack('<H', COUNT))
-        f.write(struct.pack(f'<{COUNT}I', *offsets))
+    out = os.path.join(DIR, "thumbs.bin")
+    with open(out, "wb") as f:
+        f.write(b"TPTH")
+        f.write(struct.pack("<H", COUNT))
+        f.write(struct.pack(f"<{COUNT}I", *offsets))
         for b in blobs:
             f.write(b)
-    print(f"guardado {out}: {pos / 1024:.0f} KB, {len(blobs)} miniaturas")
+    print(f"wrote {out}: {pos / 1024:.0f} KB, {len(blobs)} thumbnails")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

@@ -1,17 +1,17 @@
-// Pantallas que solo cambian con un toque (o con un dato que cambia muy de vez en cuando):
-// mientras su "clave" no cambie no se repintan ni se vuelcan por QSPI.
+// Screens that change only on a tap (or on data that rarely changes):
+// while their "key" is unchanged they are not repainted or pushed over QSPI.
 static bool staticScreen() {
   if (pet.awaitingStarter()) return true;
-  if (galleryOpen || gameOpen || sackOpen) return false;  // la galeria gestiona su propio repintado
+  if (galleryOpen || gameOpen || sackOpen) return false;  // the gallery handles its own repainting
   if (kbOpen || clockOpen) return true;
-  return cardOpen && cardPage != 0;  // la pagina 0 tiene el retrato animado
+  return cardOpen && cardPage != 0;  // page 0 has the animated portrait
 }
 static uint32_t mixKey(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 static uint32_t screenKey() {
   uint32_t h = 2166136261u;
   h = mixKey(h, pet.awaitingStarter() ? 1 : kbOpen ? 2 : clockOpen ? 3 : 4 + cardPage);
   h = mixKey(h, sdEpoch);
-  if (pet.awaitingStarter()) h = mixKey(h, gLang);  // la pildora de idioma cambia la pantalla
+  if (pet.awaitingStarter()) h = mixKey(h, gLang);  // the language pill changes the screen
   if (kbOpen) {
     h = mixKey(h, nameLen);
     for (int i = 0; i < nameLen; i++) h = mixKey(h, (uint8_t)nameBuf[i]);
@@ -23,21 +23,23 @@ static uint32_t screenKey() {
     h = mixKey(h, gLang);
     h = mixKey(h, batGaugeKey(batPercent(), batCharging()));  // repaint when the gauge changes
   } else if (cardOpen) {
-    for (uint32_t v : { (uint32_t)pet.speciesId, (uint32_t)pet.shiny, (uint32_t)pet.ageMinutes, (uint32_t)pet.streak,
-                        (uint32_t)pet.bestStreak, (uint32_t)pet.bond, (uint32_t)pet.medals, (uint32_t)pet.weight,
-                        (uint32_t)pet.trAtk, (uint32_t)pet.trDef, (uint32_t)pet.trSpe, (uint32_t)pet.geneAtk,
-                        (uint32_t)pet.geneDef, (uint32_t)pet.geneSpe, (uint32_t)pet.careMistakes,
-                        (uint32_t)pet.fullness, (uint32_t)pet.joy, (uint32_t)pet.energy, (uint32_t)pet.hygiene,
-                        (uint32_t)pet.berryKnown, (uint32_t)pet.strHi, (uint32_t)gLang })
+    for (uint32_t v : {(uint32_t)pet.speciesId, (uint32_t)pet.shiny,      (uint32_t)pet.ageMinutes,
+                       (uint32_t)pet.streak,    (uint32_t)pet.bestStreak, (uint32_t)pet.bond,
+                       (uint32_t)pet.medals,    (uint32_t)pet.weight,     (uint32_t)pet.trAtk,
+                       (uint32_t)pet.trDef,     (uint32_t)pet.trSpe,      (uint32_t)pet.geneAtk,
+                       (uint32_t)pet.geneDef,   (uint32_t)pet.geneSpe,    (uint32_t)pet.careMistakes,
+                       (uint32_t)pet.fullness,  (uint32_t)pet.joy,        (uint32_t)pet.energy,
+                       (uint32_t)pet.hygiene,   (uint32_t)pet.berryKnown, (uint32_t)pet.strHi,
+                       (uint32_t)gLang})
       h = mixKey(h, v);
     for (const char *c = pet.nick; *c; c++) h = mixKey(h, (uint8_t)*c);
   }
   return h;
 }
-bool screenKeyValid = false;  // (el renderer del host lo invalida entre escenas)
+bool screenKeyValid = false;  // (the host renderer invalidates it between scenes)
 uint32_t lastScreenKey = 0;
 
-// Dibuja un frame y devuelve true si lo ha volcado al panel.
+// Draws a frame and returns true if it was flushed to the panel.
 bool render() {
   if (controlToastVisible || screenIsLocked()) {
     screenKeyValid = false;
@@ -83,13 +85,13 @@ bool render() {
   }
   int h = sceneHour();
   gNight = pet.sleeping || h < 6 || h >= 20;
-  // drawScene cubre la pantalla completa (LCD_WIDTH x LCD_HEIGHT): sin fillScreen(NEGRO) previo para
-  // que un flush DMA solapado nunca capture negro a medias (anti-parpadeo)
+  // drawScene covers the whole screen (LCD_WIDTH x LCD_HEIGHT): no fillScreen(BLACK) first, so
+  // an overlapping DMA flush never captures a half-black frame (anti-flicker)
   drawScene(pet.isEgg() ? 0 : DEX_TBL[pet.speciesId].biome, millis(), gNight);
 
   if (pet.ceremony) {
     const DexEntry &d = DEX_TBL[pet.speciesId];
-    const char *msg = (pet.ceremony == CER_FAREWELL) ? T(S_FAREWELL)
+    const char *msg = (pet.ceremony == CER_FAREWELL)  ? T(S_FAREWELL)
                       : (pet.ceremony == CER_RUNAWAY) ? T(S_RUNAWAY)
                                                       : T(S_GOODBYE);
     drawHeader(dexName(pet.speciesId), d.accent, msg);
@@ -115,8 +117,8 @@ bool render() {
     }
     char reg[24];
     snprintf(reg, sizeof(reg), T(S_POKEDEX_FMT), pet.registeredCount());
-    gfx->fillRect(0, 312, LCD_WIDTH, LCD_HEIGHT - 312, gNight ? UI_BG_NIGHT : UI_BG_DAY);
-    gfx->setTextColor(inkColor());
+    gfx->fillRect(0, 312, LCD_WIDTH, LCD_HEIGHT - 312, MENU_BG);
+    gfx->setTextColor(MENU_INK);
     setSize(2);
     setCur(centerX(reg, 2), 348);
     printT(reg);
@@ -130,14 +132,17 @@ bool render() {
     drawPet();
     drawBath();
     drawPoops();
-    // panel inferior: base limpia para barras y botones sobre el paisaje
-    gfx->fillRect(0, 312, LCD_WIDTH, LCD_HEIGHT - 312, gNight ? UI_BG_NIGHT : UI_BG_DAY);
+    // bottom panel: clean base for bars and buttons over the landscape
+    gfx->fillRect(0, 312, LCD_WIDTH, LCD_HEIGHT - 312, MENU_BG);
     drawBars();
     drawButtons();
     drawCelebration();
-    if (pet.wantEvolveButton()) drawEvolveButton();        // CTA rojo: evolucionar
-    else if (pet.canRunawayNow()) drawRunawayButton();     // CTA sombrio: escapada (abandono)
-    else if (pet.wantFarewellButton()) drawFarewellButton();  // CTA dorado: despedida
+    if (pet.wantEvolveButton())
+      drawEvolveButton();  // red: evolve
+    else if (pet.canRunawayNow())
+      drawRunawayButton();  // dark: runs away (neglect)
+    else if (pet.wantFarewellButton())
+      drawFarewellButton();  // gold: farewell
   }
 
   if (pet.sleeping) {
@@ -147,13 +152,13 @@ bool render() {
     printT("Zz");
   }
 
-  // selector de comida
+  // food selector
   if (feedMenuUntil) {
     if (!timeLeft(feedMenuUntil)) {
       feedMenuUntil = 0;
     } else {
-      gfx->fillRoundRect(101, 288, 264, 64, 14, UI_WHITE);
-      gfx->drawRoundRect(101, 288, 264, 64, 14, inkColor());
+      gfx->fillRoundRect(101, 288, 264, 64, 14, MENU_PANEL);
+      gfx->drawRoundRect(101, 288, 264, 64, 14, MENU_LINE);
       drawMap(SPR_ICON_FOOD, 16, 110, 296, 3, false);
       drawMap(SPR_ICON_BERRY_B, 16, 176, 296, 3, false);
       drawMap(SPR_ICON_BERRY_G, 16, 242, 296, 3, false);
@@ -161,21 +166,23 @@ bool render() {
     }
   }
 
-  // dialogo "soltar?" (pulsacion larga sobre el bicho)
+  // "release?" dialog (long press on the pet)
   if (confirmUntil) {
     if (!timeLeft(confirmUntil)) {
       confirmUntil = 0;
     } else {
-      gfx->fillRoundRect(94, 168, 278, 152, 16, UI_WHITE);
-      gfx->drawRoundRect(94, 168, 278, 152, 16, UI_INK);
-      // 48 y no 28: el buffer se dimensiono cuando toda cadena era de un byte
-      // por caracter. Con una fila UTF-8, "%s 놓아줄까요?" mas el nombre pasa
-      // de 28 y snprintf corta a mitad de una secuencia de 3 bytes, que la
-      // fuente ya no sabe dibujar.
+      gfx->fillRoundRect(94, 168, 278, 152, 16, MENU_PANEL);
+      gfx->drawRoundRect(94, 168, 278, 152, 16, MENU_LINE);
+      // 48 and not 28: the buffer was sized when every string was one byte per
+      // character. With a UTF-8 row, "%s <Korean 'release?' text>" plus the name
+      // exceeds 28 and snprintf cuts in the middle of a 3-byte sequence, which the
+      // font can no longer draw.
       char q[48];
-      if (pet.boxFull()) snprintf(q, sizeof(q), "Your box is full");
-      else snprintf(q, sizeof(q), "Put %s in the box?", dexName(pet.speciesId));
-      gfx->setTextColor(UI_INK);
+      if (pet.boxFull())
+        snprintf(q, sizeof(q), "Your box is full");
+      else
+        snprintf(q, sizeof(q), "Put %s in the box?", dexName(pet.speciesId));
+      gfx->setTextColor(MENU_INK);
       setSize(2);
       setCur(centerX(q, 2), 196);
       printT(q);
@@ -189,10 +196,12 @@ bool render() {
     }
   }
 
-  // dialogo de decision (evolucionar/mantener, despedirse/quedaros)
+  // decision dialog (evolve/keep, farewell/stay)
   if (choiceKind) {
-    if (!timeLeft(choiceUntil)) choiceKind = 0;
-    else drawChoiceDialog();
+    if (!timeLeft(choiceUntil))
+      choiceKind = 0;
+    else
+      drawChoiceDialog();
   }
 
   flushUI();

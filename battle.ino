@@ -1,21 +1,21 @@
 enum : uint8_t { BT_INTRO, BT_ATTACK, BT_HIT, BT_DODGE, BT_HURT, BT_AIM, BT_THROW, BT_SHAKE, BT_END };
-#define GAME_EXIT_Y 40        // touching above this leaves the game
+#define GAME_EXIT_Y 40  // touching above this leaves the game
 #define BALL_X CX
 #define BALL_Y 385
 #define THROW_MS 450UL
 #define SHAKE_MS 1900UL
-#define WILD_AIM_Y 190        // height at which a thrown ball reaches the wild Pokemon
+#define WILD_AIM_Y 190  // height at which a thrown ball reaches the wild Pokemon
 #define WILD_HIT_RADIUS 60
 
 struct {
   uint8_t phase;
-  uint32_t t0;          // start of the current phase
+  uint32_t t0;  // start of the current phase
   int16_t dex;
   bool shiny, isNew, holds, caught, stored;
   uint16_t lvl;
   int hp, hpMax, myHp, myHpMax;
   uint8_t balls, quality;
-  int throwX;           // where the ball crosses WILD_AIM_Y
+  int throwX;  // where the ball crosses WILD_AIM_Y
 } bt;
 
 void setPhase(uint8_t phase) {
@@ -70,7 +70,10 @@ void resolveDodge(uint8_t quality) {
 
 // Attacks count when the finger lands, not when it lifts, so the timing feels right.
 void gamePress(int16_t x, int16_t y) {
-  if (y < GAME_EXIT_Y) { leaveGame(); return; }
+  if (y < GAME_EXIT_Y) {
+    leaveGame();
+    return;
+  }
   uint32_t el = millis() - bt.t0;
   if (bt.phase == BT_ATTACK) {
     bt.quality = timingQuality(timingPos(el, TIMING_SWEEP_MS));
@@ -96,33 +99,47 @@ void gameFlick(int dx, int dy) {
 
 void aimAgain() {
   bt.balls--;
-  if (bt.balls) setPhase(BT_AIM);
-  else endGame(false);
+  if (bt.balls)
+    setPhase(BT_AIM);
+  else
+    endGame(false);
 }
 
 void stepGame() {
   uint32_t el = millis() - bt.t0;
   switch (bt.phase) {
-    case BT_INTRO: if (el > 1800) setPhase(BT_ATTACK); break;
+    case BT_INTRO:
+      if (el > 1800) setPhase(BT_ATTACK);
+      break;
     case BT_HIT:
       if (el > 900) setPhase(bt.hp <= 0 ? BT_AIM : BT_DODGE);
       break;
-    case BT_DODGE: if (el > 4000) resolveDodge(0); break;
+    case BT_DODGE:
+      if (el > 4000) resolveDodge(0);
+      break;
     case BT_HURT:
       if (el > 900) {
-        if (bt.myHp <= 0) endGame(false);
-        else setPhase(BT_ATTACK);
+        if (bt.myHp <= 0)
+          endGame(false);
+        else
+          setPhase(BT_ATTACK);
       }
       break;
     case BT_ATTACK:
-    case BT_AIM: if (el > 30000) endGame(false); break;  // nobody is playing: it leaves
+    case BT_AIM:
+      if (el > 30000) endGame(false);
+      break;  // nobody is playing: it leaves
     case BT_THROW:
       if (el > THROW_MS) {
         uint32_t thrownAt = bt.t0;
         bt.t0 = wildT0;
         int offset = abs(bt.throwX - wildX(millis()));
         bt.t0 = thrownAt;
-        if (offset > WILD_HIT_RADIUS) { sfxPlay(SFX_DENY); aimAgain(); break; }
+        if (offset > WILD_HIT_RADIUS) {
+          sfxPlay(SFX_DENY);
+          aimAgain();
+          break;
+        }
         bt.holds = random(100) < catchChance(DEX_TBL[bt.dex].rarity, offset);
         sfxPlay(SFX_PLAY);
         setPhase(BT_SHAKE);
@@ -130,11 +147,17 @@ void stepGame() {
       break;
     case BT_SHAKE:
       if (el > SHAKE_MS) {
-        if (bt.holds) endGame(true);
-        else { sfxPlay(SFX_DENY); aimAgain(); }
+        if (bt.holds)
+          endGame(true);
+        else {
+          sfxPlay(SFX_DENY);
+          aimAgain();
+        }
       }
       break;
-    case BT_END: if (el > 5000) leaveGame(); break;
+    case BT_END:
+      if (el > 5000) leaveGame();
+      break;
   }
 }
 
@@ -157,14 +180,18 @@ void drawFighterInfo(int x, int y, int16_t dex, const char *name, uint16_t lvl, 
   if (hp < 0) hp = 0;
   int w = 144 * hp / hpMax;
   gfx->fillRoundRect(x + 10, y + 24, 144, 12, 4, UI_TRACK);
-  if (w > 3) gfx->fillRoundRect(x + 10, y + 24, w, 12, 4, hp * 2 > hpMax ? UI_BAR_OK : hp * 5 > hpMax ? UI_BAR_WARN : UI_BAR_BAD);
+  if (w > 3)
+    gfx->fillRoundRect(x + 10, y + 24, w, 12, 4,
+                       hp * 2 > hpMax   ? UI_BAR_OK
+                       : hp * 5 > hpMax ? UI_BAR_WARN
+                                        : UI_BAR_BAD);
 }
 
 void drawFighter(PmdMon &m, uint8_t act, int x, int ground, uint32_t t) {
   uint16_t shade = C565(0x30, 0x40, 0x44);
   gfx->fillRect(x - 40, ground - 8, 80, 12, shade);
   gfx->fillRect(x - 56, ground - 4, 112, 4, shade);
-  drawPmdActM(m, m.has(act) ? act : PMD_IDLE, x, ground, t, true, false, 3);
+  drawPmdActM(m, m.has(act) ? act : (uint8_t)PMD_IDLE, x, ground, t, true, false, 3);
 }
 
 void drawTimingBar(const char *label, uint16_t color, int pos) {
@@ -194,12 +221,19 @@ void renderGame() {
   if (bt.phase <= BT_HURT) {
     bool hitNow = bt.phase == BT_HIT, hurtNow = bt.phase == BT_HURT;
     int shake = el < 400 ? (int)(6 * sinf(el * 0.06f)) : 0;
-    drawFighter(galleryPmd, hitNow ? PMD_HURT : hurtNow ? PMD_ATTACK : PMD_IDLE, 320 + (hitNow ? shake : 0), 222,
-                hitNow || hurtNow ? el : now);
-    drawFighter(pmd, hitNow ? PMD_ATTACK : hurtNow && bt.quality < 2 ? PMD_HURT : PMD_IDLE,
+    drawFighter(galleryPmd,
+                (uint8_t)(hitNow    ? PMD_HURT
+                          : hurtNow ? PMD_ATTACK
+                                    : PMD_IDLE),
+                320 + (hitNow ? shake : 0), 222, hitNow || hurtNow ? el : now);
+    drawFighter(pmd,
+                hitNow                      ? PMD_ATTACK
+                : hurtNow && bt.quality < 2 ? PMD_HURT
+                                            : PMD_IDLE,
                 140 + (hurtNow && bt.quality < 2 ? shake : 0), 344, hitNow || hurtNow ? el : now);
     drawFighterInfo(64, 104, bt.dex, wildName, bt.lvl, bt.hp, bt.hpMax);
-    drawFighterInfo(244, 270, pet.speciesId, pet.nick[0] ? pet.nick : dexName(pet.speciesId), pet.level(), bt.myHp, bt.myHpMax);
+    drawFighterInfo(244, 270, pet.speciesId, pet.nick[0] ? pet.nick : dexName(pet.speciesId), pet.level(),
+                    bt.myHp, bt.myHpMax);
 
     if (bt.phase == BT_INTRO) {
       snprintf(buf, sizeof(buf), "%s%s appeared!", bt.shiny ? "*" : "", wildName);

@@ -9,7 +9,7 @@ void drawPet() {
   }
   int fi = flashIdxForDex(pet.speciesId);
   if (fi < 0) {
-    // sin SD y sin sprite de flash: aviso claro de que faltan sprites
+    // no SD and no flash sprite: clear warning that sprites are missing
     gfx->setTextColor(inkColor());
     setSize(6);
     setCur(CX - 18, PET_CY - 80);
@@ -28,7 +28,7 @@ void drawPet() {
   int x = CX - 16 * s;
   int y = PET_CY - 16 * s;
 
-  // animacion de evolucion: alterna la silueta de la forma anterior y la nueva
+  // evolution animation: alternates the silhouette of the old and new form
   if (pet.evolving()) {
     bool flash = (millis() / 300) % 2;
     int16_t showDex = (flash && pet.prevSpeciesId >= 0) ? pet.prevSpeciesId : pet.speciesId;
@@ -45,14 +45,16 @@ void drawPet() {
 
   drawMap(sp.sprite, SPRITE_H, x, y, s, false);
 
-  // expresiones superpuestas usando las anclas de la especie
+  // overlaid expressions using the species' anchors
   bool blink = (millis() % 3500 < 300);
   if (m == MOOD_SLEEPING || blink) {
     overlayEye(sp, x, y, s, sp.eyeColL);
     overlayEye(sp, x, y, s, sp.eyeColR);
   }
-  if (m == MOOD_EATING) overlayMouth(sp, x, y, s, true);
-  else if (m == MOOD_SAD) overlayMouth(sp, x, y, s, false);
+  if (m == MOOD_EATING)
+    overlayMouth(sp, x, y, s, true);
+  else if (m == MOOD_SAD)
+    overlayMouth(sp, x, y, s, false);
 
   if (pet.showHeart()) drawMap(SPR_HEART, 32, x + 20 * s, y - 2 * s, 2, false);
 }
@@ -68,8 +70,8 @@ uint8_t pmdFrameAt(const PmdAct &a, uint32_t t, bool loop) {
   if (!loop && t >= total) return a.frames - 1;
   t %= total;
   uint8_t i = 0;
-  // guarda: nunca mas vueltas que frames, por si un .bin corrupto trae ms[]=0
-  // pese al saneo de la carga (defensa en profundidad)
+  // guard: never more loops than frames, in case a corrupt .bin has ms[]=0
+  // despite the load sanitizing (defense in depth)
   for (uint8_t guard = 0; guard < a.frames && t >= a.ms[i]; guard++) {
     t -= a.ms[i];
     i = (i + 1) % a.frames;
@@ -77,32 +79,36 @@ uint8_t pmdFrameAt(const PmdAct &a, uint32_t t, bool loop) {
   return i;
 }
 
-// dibuja una accion anclada por la base (centro-x, suelo) y devuelve su escala
-// dibuja una accion de un PmdMon concreto (m); drawPmdAct usa el global pmd
-void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool loop, bool sil, uint8_t maxS) {
+// draws an action anchored by its base (center-x, floor) and returns its scale
+// draws an action of a specific PmdMon (m); drawPmdAct uses the global pmd
+void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool loop, bool sil,
+                 uint8_t maxS) {
   const PmdAct &a = m.acts[actId];
   if (!a.frames) return;
   uint8_t sBase = m.acts[PMD_IDLE].h ? 170 / m.acts[PMD_IDLE].h : 5;
   if (sBase < 2) sBase = 2;
   if (sBase > maxS) sBase = maxS;
   uint8_t s = sBase;
-  while (s > 2 && a.h * s > 250) s--;  // acciones con frame grande (ataque)
+  while (s > 2 && a.h * s > 250) s--;  // actions with a large frame (attack)
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;
-  // anclar por los pies (a.base), no por el alto del lienzo: asi las acciones
-  // con padding distinto (Hurt, Eat...) quedan todas a la misma altura de suelo
+  // anchor by the feet (a.base), not by canvas height: this way actions
+  // with different padding (Hurt, Eat...) all end up at the same floor height
   int x0 = cx - a.w * s / 2, y0 = groundY - (a.base ? a.base : a.h) * s;
   for (int r = 0; r < a.h; r++) {
     const uint8_t *row = fr + r * a.w;
-    forRuns(a.w, [&](int c) { return indexedKey(row[c], sil); },
-            [&](int c0, int len, int k) { gfx->fillRect(x0 + c0 * s, y0 + r * s, len * s, s, sil ? INK_K : m.pal[k]); });
+    forRuns(
+        a.w, [&](int c) { return indexedKey(row[c], sil); },
+        [&](int c0, int len, int k) {
+          gfx->fillRect(x0 + c0 * s, y0 + r * s, len * s, s, sil ? INK_K : m.pal[k]);
+        });
   }
 }
 void drawPmdAct(uint8_t actId, int cx, int groundY, uint32_t t, bool loop, bool sil, uint8_t maxS) {
   drawPmdActM(pmd, actId, cx, groundY, t, loop, sil, maxS);
 }
 
-// elige el siguiente capricho del bicho cuando esta contento
+// picks the pet's next whim when it is happy
 void behNext() {
   uint32_t now = millis();
   beh.t0 = now;
@@ -112,9 +118,9 @@ void behNext() {
     beh.targetX = 150 + random(176);
     beh.until = now + 15000;
   } else if (r < 60) {
-    // gesto aleatorio entre los disponibles
-    // (Hop fuera: salta demasiado alto; Sit fuera: mira hacia atras)
-    static const uint8_t flair[] = { PMD_POSE, PMD_NOD, PMD_BREATH };
+    // random gesture among those available
+    // (Hop excluded: jumps too high; Sit excluded: looks backwards)
+    static const uint8_t flair[] = {PMD_POSE, PMD_NOD, PMD_BREATH};
     uint8_t pick[3], n = 0;
     for (uint8_t f : flair)
       if (pmd.has(f)) pick[n++] = f;
@@ -127,7 +133,7 @@ void behNext() {
     beh.mode = 0;
     beh.until = now + 2000 + random(3000);
   } else {
-    beh.mode = 0;  // mirar al frente
+    beh.mode = 0;  // look straight ahead
     beh.until = now + 2000 + random(3000);
   }
 }
@@ -139,7 +145,7 @@ void drawPetPMD() {
     drawEvolveFX(now);
     return;
   }
-  if (evoPmd.loaded) evoPmd.unload();  // termino la evolucion: libera la forma anterior
+  if (evoPmd.loaded) evoPmd.unload();  // evolution finished: frees the previous form
 
   PetMood m = pet.mood();
   uint8_t act;
@@ -153,28 +159,29 @@ void drawPetPMD() {
   } else if (m == MOOD_SAD && pmd.has(PMD_HURT)) {
     act = PMD_HURT;
   } else {
-    // contento: el planificador decide (idle / paseo / gesto)
+    // happy: the planner decides (idle / walk / gesture)
     if (now > beh.until) behNext();
-    if (beh.mode != 1) walkLast = 0;  // al volver a caminar no se cuenta el tiempo parado
+    if (beh.mode != 1) walkLast = 0;  // when walking again, the stopped time is not counted
     if (beh.mode == 1) {
       float d = beh.targetX - beh.x;
       if (fabsf(d) < 4) {
         behNext();
         act = PMD_IDLE;
       } else {
-        // 30 px/s de diseno (3 px por frame a 10 fps), midiendo el tiempo real: con menos frames
-        // por segundo camina igual de rapido
+        // 30 px/s by design (3 px per frame at 10 fps), measuring real time: with fewer
+        // frames per second it walks just as fast
         uint32_t dt = walkLast ? now - walkLast : 100;
-        uint32_t cap = frameIntervalMs(powerCtx(now)) + 100;  // un hueco mayor (otra pantalla de por medio) no es un paso largo
+        uint32_t cap = frameIntervalMs(powerCtx(now)) +
+                       100;  // a bigger gap (another screen in between) is not one long step
         if (dt > cap) dt = cap;
         walkLast = now;
         float step = 30.0f * dt / 1000.0f;
-        if (step > fabsf(d)) step = fabsf(d);  // un frame lento no sobrepasa el destino
+        if (step > fabsf(d)) step = fabsf(d);  // a slow frame does not overshoot the destination
         beh.x += d > 0 ? step : -step;
         act = (d > 0) ? PMD_WALKR : PMD_WALKL;
       }
     } else {
-      act = (beh.mode == 2) ? beh.act : PMD_IDLE;
+      act = (beh.mode == 2) ? beh.act : (uint8_t)PMD_IDLE;
       loop = false;
     }
     if (!pmd.has(act)) act = PMD_IDLE;
@@ -185,7 +192,7 @@ void drawPetPMD() {
   if (pet.showHeart()) drawMap(SPR_HEART, 32, (int)beh.x + 50, PET_GROUND - 190, 2, false);
 }
 
-// sprite animado desde la SD: zoom entero por pixel, frames a su ritmo
+// animated sprite from the SD: integer zoom per pixel, frames at their own pace
 void drawPetSD() {
   int s = mon.scale;
   int w = mon.w * s, h = mon.h * s;
@@ -204,21 +211,24 @@ void drawPetSD() {
   const uint8_t *fr = mon.data + (uint32_t)fi * mon.w * mon.h;
   for (int r = 0; r < mon.h; r++) {
     const uint8_t *row = fr + r * mon.w;
-    forRuns(mon.w, [&](int c) { return indexedKey(row[c], sil); },
-            [&](int c0, int len, int k) { gfx->fillRect(x + c0 * s, y + r * s, len * s, s, sil ? INK_K : mon.pal[k]); });
+    forRuns(
+        mon.w, [&](int c) { return indexedKey(row[c], sil); },
+        [&](int c0, int len, int k) {
+          gfx->fillRect(x + c0 * s, y + r * s, len * s, s, sil ? INK_K : mon.pal[k]);
+        });
   }
 
-  // emotes en vez de expresiones (los sprites importados no tienen anclas)
+  // emotes instead of expressions (imported sprites have no anchors)
   if (pet.showHeart()) drawMap(SPR_HEART, 32, x + w - 30, y - 50, 2, false);
 }
 
-// ojo cerrado: borra el ojo 3x4 y dibuja el parpado
+// closed eye: erases the 3x4 eye and draws the eyelid
 void overlayEye(const Species &sp, int x, int y, int s, int col) {
   gfx->fillRect(x + col * s, y + sp.eyeRow * s, 3 * s, 4 * s, sp.bodyColor);
   gfx->fillRect(x + col * s, y + (sp.eyeRow + 2) * s, 3 * s, s, INK_K);
 }
 
-// borra la sonrisa base y pinta boca abierta (comer) o ceno (triste)
+// erases the base smile and paints an open mouth (eating) or a frown (sad)
 void overlayMouth(const Species &sp, int x, int y, int s, bool open) {
   int mc = sp.mouthCol, mr = sp.mouthRow;
   gfx->fillRect(x + (mc - 3) * s, y + mr * s, 7 * s, 2 * s, sp.bodyColor);

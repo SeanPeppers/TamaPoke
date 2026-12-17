@@ -2,7 +2,7 @@
 #define GAL_Y 84
 #define GAL_CELL 80
 
-// dibuja una miniatura centrada en su celda; sil=true la pinta en tinta
+// draws a thumbnail centered in its cell; sil=true paints only its outline shape
 void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) {
   uint8_t w = b[0], h = b[1], n = b[2];
   const uint8_t *pal = b + 3;
@@ -11,11 +11,12 @@ void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) {
   int oy = y + (GAL_CELL - h * s) / 2;
   for (int r = 0; r < h; r++) {
     const uint8_t *row = d + r * w;
-    forRuns(w, [&](int c) { return indexedKey(row[c], sil); },
-            [&](int c0, int len, int k) {
-              uint16_t col = sil ? INK_K : (uint16_t)(pal[k * 2] | (pal[k * 2 + 1] << 8));
-              gfx->fillRect(ox + c0 * s, oy + r * s, len * s, s, col);
-            });
+    forRuns(
+        w, [&](int c) { return indexedKey(row[c], sil); },
+        [&](int c0, int len, int k) {
+          uint16_t col = sil ? MENU_LINE : (uint16_t)(pal[k * 2] | (pal[k * 2 + 1] << 8));
+          gfx->fillRect(ox + c0 * s, oy + r * s, len * s, s, col);
+        });
   }
 }
 
@@ -38,28 +39,29 @@ void drawBoxButton(int x, const char *label, uint16_t bg, uint16_t fg) {
 }
 
 void renderGallery() {
-  if (galleryDetail) {  // vista detalle: se redibuja siempre (animada)
+  if (galleryDetail) {  // detail view: always redrawn (animated)
     gfx->fillScreen(RGB565_BLACK);
-    fillBackdrop(UI_BG_DAY);
+    fillBackdrop(MENU_BG);
     const DexEntry &d = DEX_TBL[galleryDetail];
     bool reg = galleryBox || pet.isRegistered(galleryDetail);
     char head[40];
     if (galleryBox) {
       const BoxMon &m = pet.boxSlot(boxSel);
-      snprintf(head, sizeof(head), T(S_NAME_FMT), (m.flags & BOX_SHINY) ? "*" : "", m.nick[0] ? m.nick : dexName(m.species),
-               (unsigned)(1 + m.age / MINUTES_PER_LEVEL));
-    } else snprintf(head, sizeof(head), "N.%03d %s%s", galleryDetail,
-             pet.isShinyRegistered(galleryDetail) ? "*" : "", reg ? dexName(galleryDetail) : "???");
-    gfx->setTextColor(reg ? d.accent : UI_INK);
-    // auto-encoge nombres largos (no caben a t3), midiendo en vez de contar
-    // bytes; 13 caracteres a tamano 3 son los 234 px de antes.
+      snprintf(head, sizeof(head), T(S_NAME_FMT), (m.flags & BOX_SHINY) ? "*" : "",
+               m.nick[0] ? m.nick : dexName(m.species), (unsigned)(1 + m.age / MINUTES_PER_LEVEL));
+    } else
+      snprintf(head, sizeof(head), "N.%03d %s%s", galleryDetail,
+               pet.isShinyRegistered(galleryDetail) ? "*" : "", reg ? dexName(galleryDetail) : "???");
+    gfx->setTextColor(reg ? onDark(d.accent) : MENU_INK);
+    // auto-shrinks long names (they do not fit at size 3), measuring instead of counting
+    // bytes; 13 characters at size 3 are the 234 px from before.
     setSize(3);
     int gts = (textW(head, 3) <= 234) ? 3 : 2;
     setSize(gts);
     setCur(centerX(head, gts), gts == 3 ? 56 : 60);
     printT(head);
     if (galleryPmd.loaded) {
-      // animado y a color si esta registrado; silueta estatica si no (estilo "?")
+      // animated and in color if registered; static silhouette if not ("?" style)
       drawPmdActM(galleryPmd, PMD_IDLE, CX, 300, reg ? millis() : 0, true, !reg, 6);
     } else {
       const uint8_t *t = thumbs.get(galleryDetail);
@@ -67,10 +69,10 @@ void renderGallery() {
     }
     if (galleryBox) {
       bool egg = pet.isEgg();
-      drawBoxButton(BOX_BTN_L, egg ? "HATCH EGG 1ST" : "TAKE OUT", egg ? UI_TRACK : UI_BAR_OK, egg ? UI_INK : UI_WHITE);
+      drawBoxButton(BOX_BTN_L, egg ? "HATCH EGG 1ST" : "TAKE OUT", egg ? MENU_LINE : UI_BAR_OK, UI_WHITE);
       drawBoxButton(BOX_BTN_R, boxAskFree ? "SURE?" : "RELEASE", UI_BAR_BAD, UI_WHITE);
     }
-    gfx->setTextColor(UI_INK);
+    gfx->setTextColor(MENU_INK);
     setSize(2);
     setCur(centerX(T(S_DETAIL_BACK), 2), 408);
     printT(T(S_DETAIL_BACK));
@@ -78,15 +80,17 @@ void renderGallery() {
     return;
   }
 
-  if (!galleryDirty) return;  // la rejilla es estatica
+  if (!galleryDirty) return;  // the grid is static
   galleryDirty = false;
 
   gfx->fillScreen(RGB565_BLACK);
-  fillBackdrop(UI_BG_DAY);
+  fillBackdrop(MENU_BG);
   char head[24];
-  if (galleryBox) snprintf(head, sizeof(head), "BOX %u/%d", pet.boxCount(), BOX_SLOTS - 1);
-  else snprintf(head, sizeof(head), T(S_POKEDEX_FMT), pet.registeredCount());
-  gfx->setTextColor(UI_INK);
+  if (galleryBox)
+    snprintf(head, sizeof(head), "BOX %u/%d", pet.boxCount(), BOX_SLOTS - 1);
+  else
+    snprintf(head, sizeof(head), T(S_POKEDEX_FMT), pet.registeredCount());
+  gfx->setTextColor(MENU_INK);
   setSize(3);
   setCur(centerX(head, 3), 34);
   printT(head);
@@ -116,9 +120,9 @@ void renderGallery() {
           printT("*");
         }
       } else {
-        char num[6];
+        char num[8];
         snprintf(num, sizeof(num), "%d", dex);
-        gfx->setTextColor(UI_TRACK);
+        gfx->setTextColor(MENU_DIM);
         setSize(2);
         setCur(x + 24, y + 32);
         printT(num);
@@ -126,8 +130,10 @@ void renderGallery() {
     }
   }
   gfx->fillRoundRect(CX - BOX_PILL_W / 2, BOX_PILL_Y, BOX_PILL_W, 34, 12, UI_BAR_OK);
-  if (galleryBox) snprintf(head, sizeof(head), "POKEDEX");
-  else snprintf(head, sizeof(head), "BOX %u", pet.boxCount());
+  if (galleryBox)
+    snprintf(head, sizeof(head), "POKEDEX");
+  else
+    snprintf(head, sizeof(head), "BOX %u", pet.boxCount());
   gfx->setTextColor(UI_WHITE);
   setSize(2);
   setCur(centerX(head, 2), BOX_PILL_Y + 10);
@@ -143,23 +149,27 @@ void galleryTap(int16_t x, int16_t y) {
         galleryOpen = false;
         galleryDetail = 0;
         galleryPmd.unload();
-      } else sfxPlay(SFX_DENY);
+      } else
+        sfxPlay(SFX_DENY);
       return;
     }
     if (x >= BOX_BTN_R && x <= BOX_BTN_R + BOX_BTN_W) {
-      if (!boxAskFree) { boxAskFree = true; return; }
+      if (!boxAskFree) {
+        boxAskFree = true;
+        return;
+      }
       pet.freeFromBox(boxSel);
       sfxPlay(SFX_BYE);
       if (galleryPage >= galleryPages()) galleryPage = galleryPages() - 1;
     }
   }
-  if (galleryDetail) {  // volver a la rejilla
+  if (galleryDetail) {  // back to the grid
     galleryDetail = 0;
     galleryPmd.unload();
     galleryDirty = true;
     return;
   }
-  if (y < 72) {  // tocar la cabecera = salir
+  if (y < 72) {  // tap the header = exit
     galleryOpen = false;
     galleryPmd.unload();
     return;
@@ -171,7 +181,7 @@ void galleryTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     return;
   }
-  // mismo motivo que en el teclado: filtrar antes de dividir
+  // same reason as in the keyboard: filter before dividing
   if (x < GAL_X || y < GAL_Y) return;
   int c = (x - GAL_X) / GAL_CELL, r = (y - GAL_Y) / GAL_CELL;
   if (c > 3 || r > 3) return;

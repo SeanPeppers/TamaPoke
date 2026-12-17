@@ -66,14 +66,17 @@ void clockZoneClear() {
 
 static_assert(clockCivilEpoch(1970, 1, 1, 0, 0, 0) == 0, "Unix origin");
 static_assert(clockCivilEpoch(2026, 1, 1, 0, 0, 0) == 1767225600u, "UTC civil conversion");
-static_assert(clockCivilEpoch(2026, 11, 10, 21, 36, 0) -
-              clockCivilEpoch(2026, 11, 10, 12, 36, 0) == 32400, "JST is nine hours");
+static_assert(clockCivilEpoch(2026, 11, 10, 21, 36, 0) - clockCivilEpoch(2026, 11, 10, 12, 36, 0) == 32400,
+              "JST is nine hours");
 static_assert(clockCtsUtc(clockCivilEpoch(2026, 11, 10, 21, 36, 0), 36, 0) ==
-              clockCivilEpoch(2026, 11, 10, 12, 36, 0), "iPhone JST CTS offset applied once");
+                  clockCivilEpoch(2026, 11, 10, 12, 36, 0),
+              "iPhone JST CTS offset applied once");
 static_assert(clockCtsUtc(clockCivilEpoch(2026, 11, 11, 0, 5, 0), 36, 0) ==
-              clockCivilEpoch(2026, 11, 10, 15, 5, 0), "CTS crosses UTC date");
+                  clockCivilEpoch(2026, 11, 10, 15, 5, 0),
+              "CTS crosses UTC date");
 static_assert(clockCtsUtc(clockCivilEpoch(2026, 7, 1, 12, 0, 0), -20, 4) ==
-              clockCivilEpoch(2026, 7, 1, 16, 0, 0), "CTS handles explicit DST");
+                  clockCivilEpoch(2026, 7, 1, 16, 0, 0),
+              "CTS handles explicit DST");
 static_assert(clockOfflineMinutes(1767225600, 1767225600, 0) == 0, "no epoch shift for TZ");
 static_assert(clockOfflineMinutes(1767225600, 1767225900, 300000) == 0, "no live time counted twice");
 static_assert(clockOfflineMinutes(1767225600, 1767226500, 300000) == 10, "only genuine offline minutes");
@@ -82,32 +85,36 @@ static_assert(clockOfflineMinutes(1767225900, 1767225600, 1000) == 0, "backwards
 bool clockZoneSelfTest() {
   // Test the active TZ rather than assuming Japan. Noon samples avoid the
   // usual DST transition folds/gaps and cover both summer and winter rules.
-  const uint32_t samples[] = {
-    clockCivilEpoch(2026, 11, 10, 12, 36, 7),
-    clockCivilEpoch(2026, 7, 1, 12, 36, 7)
-  };
+  const uint32_t samples[] = {clockCivilEpoch(2026, 11, 10, 12, 36, 7),
+                              clockCivilEpoch(2026, 7, 1, 12, 36, 7)};
   for (uint32_t e : samples) {
     struct tm local = {};
     if (!clockLocalTime(e, local)) return false;
     struct tm roundTrip = local;
     roundTrip.tm_isdst = -1;
     if (mktime(&roundTrip) != (time_t)e) return false;
-    if (clockLocalDay(e) != clockCivilEpoch(local.tm_year + 1900,
-        local.tm_mon + 1, local.tm_mday, 0, 0, 0) / 86400) return false;
-    if (!strcmp(sZone, "JST-9") &&
-        (local.tm_hour != 21 || local.tm_min != 36 || local.tm_isdst != 0)) return false;
+    if (clockLocalDay(e) !=
+        clockCivilEpoch(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, 0, 0, 0) / 86400)
+      return false;
+    if (!strcmp(sZone, "JST-9") && (local.tm_hour != 21 || local.tm_min != 36 || local.tm_isdst != 0))
+      return false;
     if ((!sZone[0] || !strcmp(sZone, "UTC0")) &&
-        (local.tm_hour != 12 || local.tm_min != 36 || local.tm_isdst != 0)) return false;
+        (local.tm_hour != 12 || local.tm_min != 36 || local.tm_isdst != 0))
+      return false;
 
     // Same conversion the manual clock editor uses, independent of board TZ.
     struct tm edited = local;
-    edited.tm_hour = 12; edited.tm_min = 15; edited.tm_sec = 0; edited.tm_isdst = -1;
+    edited.tm_hour = 12;
+    edited.tm_min = 15;
+    edited.tm_sec = 0;
+    edited.tm_isdst = -1;
     time_t editEpoch = mktime(&edited);
     if (editEpoch <= 0) return false;
     struct tm check = {};
     if (!clockLocalTime((uint32_t)editEpoch, check) || check.tm_year != local.tm_year ||
-        check.tm_mon != local.tm_mon || check.tm_mday != local.tm_mday ||
-        check.tm_hour != 12 || check.tm_min != 15 || check.tm_sec != 0) return false;
+        check.tm_mon != local.tm_mon || check.tm_mday != local.tm_mday || check.tm_hour != 12 ||
+        check.tm_min != 15 || check.tm_sec != 0)
+      return false;
   }
   return true;
 }

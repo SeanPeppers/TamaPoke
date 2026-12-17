@@ -115,11 +115,16 @@ void pollManualTimeSync() {
       manualSyncState = SYNC_IDLE;
       weatherTried = millis();
       Weather w = netWeather();
-      if (w.valid) { weather = w; weatherAt = millis(); }
+      if (w.valid) {
+        weather = w;
+        weatherAt = millis();
+      }
       if (!quietSync) timeSyncNotice("Time OK", "Wi-Fi NTP", 1500);
     } else if (r == NT_FAIL || r == NT_IDLE) {
-      if (quietSync) manualSyncState = SYNC_IDLE;
-      else startSyncBleFallback();
+      if (quietSync)
+        manualSyncState = SYNC_IDLE;
+      else
+        startSyncBleFallback();
     }
   } else if (manualSyncState == SYNC_BLE) {
     if (btTimeAppliedCount() != manualSyncBleCount) {

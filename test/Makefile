@@ -1,6 +1,7 @@
-# Tests de la logica del firmware en el PC (sin placa).
-#   make        -> compila y ejecuta
-#   make FILTER=evolve  -> solo los tests cuyo nombre contenga "evolve"
+# Tests of the firmware logic on a PC (no board needed).
+#   make                -> build and run
+#   make FILTER=evolve  -> only the tests whose name contains "evolve"
+#   make asan           -> the same suite under AddressSanitizer + UBSan
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O1 -g -Wall -Wextra -Wno-unused-parameter \
             -fno-omit-frame-pointer
@@ -9,22 +10,21 @@ SRC_DIR  := ..
 BUILD    := build
 BIN      := $(BUILD)/tamapoke_tests
 
-SOURCES := main.cpp shim/shim.cpp test_boxbattle.cpp test_weather.cpp test_pet.cpp test_dex.cpp test_i18n.cpp test_blit.cpp test_batcurve.cpp test_power.cpp test_bootbutton.cpp test_screenlock.cpp test_trainingtouch.cpp test_halfscale.cpp test_clockzone.cpp test_btpolicy.cpp test_btheap.cpp \
-           $(SRC_DIR)/pet.cpp $(SRC_DIR)/i18n.cpp $(SRC_DIR)/screenlock.cpp $(SRC_DIR)/trainingtouch.cpp $(SRC_DIR)/clockzone.cpp
+SOURCES := main.cpp shim/shim.cpp $(wildcard test_*.cpp) \
+           $(addprefix $(SRC_DIR)/,pet.cpp i18n.cpp screenlock.cpp trainingtouch.cpp clockzone.cpp)
+HEADERS := framework.h $(wildcard shim/*.h $(SRC_DIR)/*.h)
 
 .PHONY: all run clean asan
 all: run
 
-$(BIN): $(SOURCES) framework.h $(SRC_DIR)/bootbutton.h $(SRC_DIR)/screenlock.h $(SRC_DIR)/trainingtouch.h $(SRC_DIR)/halfscale.h $(SRC_DIR)/clockzone.h $(SRC_DIR)/btpolicy.h $(SRC_DIR)/btheap.h shim/Arduino.h shim/Preferences.h
+$(BIN): $(SOURCES) $(HEADERS)
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -I shim -o $@ $(SOURCES) $(LDFLAGS)
 
 run: $(BIN)
 	@./$(BIN) $(FILTER)
 
-# misma suite bajo AddressSanitizer + UBSan: caza desbordes e indices malos
 asan: CXXFLAGS += -fsanitize=address,undefined -fno-sanitize-recover=all
-asan: BIN := $(BUILD)/tamapoke_tests_asan
 asan:
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -I shim -o $(BUILD)/tamapoke_tests_asan $(SOURCES) $(LDFLAGS)

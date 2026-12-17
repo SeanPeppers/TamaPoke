@@ -3,11 +3,13 @@ bool TrainingCapture::begin(Reader reader) {
   reader_ = reader;
   events_ = xQueueCreate(32, sizeof(TrainingEvent));
   done_ = xSemaphoreCreateBinary();
-  if (events_ && done_ &&
-      xTaskCreate(worker, "sackTouch", 4096, this, 2, &task_) == pdPASS) return true;
+  if (events_ && done_ && xTaskCreate(worker, "sackTouch", 4096, this, 2, &task_) == pdPASS) return true;
   if (events_) vQueueDelete(events_);
   if (done_) vSemaphoreDelete(done_);
-  events_ = nullptr; done_ = nullptr; task_ = nullptr; reader_ = nullptr;
+  events_ = nullptr;
+  done_ = nullptr;
+  task_ = nullptr;
+  reader_ = nullptr;
   return false;
 }
 void TrainingCapture::reset(bool requireRelease) {
@@ -26,10 +28,12 @@ void TrainingCapture::poll() {
   TrainingReport report = reader_();
   auto action = report.valid ? touch_.update(report.pressed, report.x, report.y, now) : TrainingTouch::NONE;
   if (tracing_ && report.attempted) {
-    if (traceCount_ == 16) ++traceDropped_;
+    if (traceCount_ == 16)
+      ++traceDropped_;
     else {
       traces_[traceWrite_] = {now, report, action};
-      traceWrite_ = (traceWrite_ + 1) % 16; ++traceCount_;
+      traceWrite_ = (traceWrite_ + 1) % 16;
+      ++traceCount_;
     }
   }
   TrainingEvent event{action, now};
@@ -38,7 +42,8 @@ void TrainingCapture::poll() {
 bool TrainingCapture::nextTrace(TrainingTrace &trace) {
   if (!traceCount_) return false;
   trace = traces_[traceRead_];
-  traceRead_ = (traceRead_ + 1) % 16; --traceCount_;
+  traceRead_ = (traceRead_ + 1) % 16;
+  --traceCount_;
   return true;
 }
 bool TrainingCapture::next(TrainingEvent &event) {

@@ -1,7 +1,7 @@
 #include "batcurve.h"
 #include "rtcbat.h"
 #include "clockzone.h"
-#include "pin_config.h"  // define XPOWERS_CHIP_AXP2101 y capacidades (HAS_RTC/HAS_PMU)
+#include "pin_config.h"  // defines XPOWERS_CHIP_AXP2101 and capabilities (HAS_RTC/HAS_PMU)
 #include <Wire.h>
 #include <time.h>
 #include <stdio.h>
@@ -37,52 +37,54 @@ uint32_t rtcCompileFloorEpoch() {
   return cached;
 }
 
-bool rtcEpochIsPlausible(uint32_t e) {
-  return clockEpochInWindow(e, rtcCompileFloorEpoch());
-}
+bool rtcEpochIsPlausible(uint32_t e) { return clockEpochInWindow(e, rtcCompileFloorEpoch()); }
 
 // The 1.75C has no PCF85063. Keep a software clock (time()/settimeofday) so the
 // clock screen and the scene hour still work; it is lost when the AXP cuts
 // power, like the original board when its RTC loses backup power.
 #include <sys/time.h>
 static const uint32_t kSoftMinEpoch = 1735689600UL;  // 2025-01-01: below = no time
-bool rtcBegin() { return false; }  // no PCF85063 on this board: software clock only
+bool rtcBegin() { return false; }                    // no PCF85063 on this board: software clock only
 uint32_t rtcEpoch() {
   time_t now = time(nullptr);
   return now < (time_t)kSoftMinEpoch ? 0 : (uint32_t)now;
 }
 void rtcSetEpoch(uint32_t e) {
   if (e < kSoftMinEpoch) return;
-  struct timeval tv = { (time_t)e, 0 };
+  struct timeval tv = {(time_t)e, 0};
   settimeofday(&tv, nullptr);
 }
 
 bool batBegin() {
   pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
-  if (!pmuOk) { Serial.println("AXP2101 no detectado"); return false; }
+  if (!pmuOk) {
+    Serial.println("AXP2101 not found");
+    return false;
+  }
   pmu.enableBattVoltageMeasure();
-  pmu.enableBattDetection();  // como el ejemplo de Waveshare: si queda apagada, isBatteryConnect() es falso y no hay icono
-  pmu.setSysPowerDownVoltage(BAT_HW_CUTOFF_MV);  // respaldo: el PMU corta solo si el firmware no llega a tiempo
+  pmu.enableBattDetection();  // as in the Waveshare example: if left off, isBatteryConnect() is false and there is no icon
+  pmu.setSysPowerDownVoltage(
+      BAT_HW_CUTOFF_MV);  // backup: the PMU cuts power itself if the firmware does not get there in time
   return true;
 }
 
-// Enciende la alimentacion de la AMOLED. Hay que llamarla ANTES de gfx->begin().
-// 1.75: el panel (OLED VDD) cuelga del rail BLDO1 a 3.3V del AXP2101. Si el PMU
-// se resetea (drenaje total), BLDO1 queda OFF y la pantalla se ve negra.
-// 1.75C: el conector J3 del panel se alimenta de VCC3V3 (AXP DCDC1), que ya esta
-// encendido cuando arranca el ESP32. BLDO1 en esa placa es 1.2V y BLDO2 es 2.8V
-// — no hay que reprogramarlos a 3.3V.
+// Powers the AMOLED. Must be called BEFORE gfx->begin().
+// 1.75: the panel (OLED VDD) hangs off the AXP2101 BLDO1 rail at 3.3V. If the PMU
+// resets (fully drained), BLDO1 stays OFF and the screen looks black.
+// 1.75C: the panel connector J3 is powered from VCC3V3 (AXP DCDC1), which is already
+// on when the ESP32 boots. BLDO1 on that board is 1.2V and BLDO2 is 2.8V
+// - they must not be reprogrammed to 3.3V.
 void pmuEnablePanel() {
   if (!pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
-    Serial.println("AXP2101 no detectado (pmuEnablePanel)");
+    Serial.println("AXP2101 not found (pmuEnablePanel)");
     return;
   }
   // Panel on VCC3V3 (DCDC1). Leave the AXP LDO voltages at board defaults.
   (void)0;
 }
 
-// el estado de energia (I2C) se cachea ~2 s: leerlo en cada frame del loop
-// metia trafico I2C inutil y podia oscilar (parpadeo de brillo)
+// the power state (I2C) is cached for ~2 s: reading it every loop frame
+// added useless I2C traffic and could oscillate (brightness flicker)
 static uint32_t powerCacheT = 0;
 static int cachedPct = -1;
 static bool cachedCharging = false, cachedUsb = true;
@@ -96,32 +98,51 @@ static void refreshPower() {
   uint32_t now = millis();
   if (powerCacheT && now - powerCacheT < pollMs) return;
   powerCacheT = now ? now : 1;
-  if (!pmuOk) { cachedPct = -1; cachedCharging = false; cachedUsb = true; return; }
+  if (!pmuOk) {
+    cachedPct = -1;
+    cachedCharging = false;
+    cachedUsb = true;
+    return;
+  }
   bool conn = pmu.isBatteryConnect();
   cachedCharging = pmu.isCharging();
   cachedUsb = pmu.isVbusIn();
-  // En descarga el porcentaje sale de la curva de una celda LiPo (batcurve.h); con USB o cargando
-  // la tension sube por la carga y no vale, y se usa la del PMU.
+  // On battery the percentage comes from a single LiPo cell curve (batcurve.h); with USB or charging
+  // the voltage is raised by the charge and is not valid, so the PMU value is used.
   bool discharging = conn && !cachedUsb && !cachedCharging;
   if (discharging != monDischarging) {
     mon.reset();
-    mon.seed(cachedPct);  // al desenchufar el porcentaje no sube (la tension sigue inflada por la carga)
+    mon.seed(cachedPct);  // on unplug the percentage must not rise (voltage is still inflated by the charge)
     monDischarging = discharging;
   }
-  if (discharging) cachedPct = mon.sample((int)pmu.getBattVoltage(), now);
-  else cachedPct = conn ? pmu.getBatteryPercent() : -1;
-  if (cachedPct < 0 && conn) cachedPct = pmu.getBatteryPercent();  // sin lectura de tension
+  if (discharging)
+    cachedPct = mon.sample((int)pmu.getBattVoltage(), now);
+  else
+    cachedPct = conn ? pmu.getBatteryPercent() : -1;
+  if (cachedPct < 0 && conn) cachedPct = pmu.getBatteryPercent();  // no voltage reading
 }
 
-int batPercent() { refreshPower(); return cachedPct; }
-bool batCharging() { refreshPower(); return cachedCharging; }
-bool batShouldShutdown() { refreshPower(); return monDischarging && mon.shutdownNeeded(millis()); }
+int batPercent() {
+  refreshPower();
+  return cachedPct;
+}
+bool batCharging() {
+  refreshPower();
+  return cachedCharging;
+}
+bool batShouldShutdown() {
+  refreshPower();
+  return monDischarging && mon.shutdownNeeded(millis());
+}
 void batPowerOff() {
   if (pmuOk) pmu.shutdown();
-  mon.reset();  // si sigue vivo (p. ej. se enchufo USB justo ahora) tiene que volver a cumplirse todo el tiempo
+  mon.reset();  // if still alive (e.g. USB was just plugged in) the whole condition must hold again for the full time
 }
 int batMillivolts() { return pmuOk ? (int)pmu.getBattVoltage() : 0; }
-bool usbPresent() { refreshPower(); return cachedUsb; }
+bool usbPresent() {
+  refreshPower();
+  return cachedUsb;
+}
 bool usbPresentNow() { return pmuOk ? pmu.isVbusIn() : true; }
 
 void pwrSetup() {

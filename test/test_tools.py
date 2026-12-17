@@ -4,6 +4,7 @@
 python3 test/test_tools.py
 """
 
+import glob
 import os
 import re
 import shutil
@@ -47,9 +48,9 @@ class TestDexData(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from dex_data import DEX, TYPE_ACCENTS, CLASSIC, RARE, LEGENDARY, SLUGS
-        from dex_stats import BASE_STATS
+        from dex_data import CLASSIC, DEX, LEGENDARY, RARE, SLUGS, TYPE_ACCENTS
         from dex_names import LOCAL_NAMES
+        from dex_stats import BASE_STATS
 
         cls.DEX, cls.ACCENTS, cls.CLASSIC = DEX, TYPE_ACCENTS, CLASSIC
         cls.RARE, cls.LEGENDARY, cls.SLUGS = RARE, LEGENDARY, SLUGS
@@ -75,25 +76,17 @@ class TestDexData(unittest.TestCase):
         # la fuente GFX del firmware no tiene acentos ni minusculas
         for num, slug, display, *_ in self.DEX:
             self.assertTrue(display.isascii(), f"{num} {display} no es ASCII")
-            self.assertEqual(
-                display, display.upper(), f"{num} {display} lleva minusculas"
-            )
-            self.assertLessEqual(
-                len(display), 12, f"{num} {display} no cabe en pantalla"
-            )
+            self.assertEqual(display, display.upper(), f"{num} {display} lleva minusculas")
+            self.assertLessEqual(len(display), 12, f"{num} {display} no cabe en pantalla")
 
     def test_las_evoluciones_apuntan_a_especies_reales(self):
         for num, slug, display, tipo, evo, lvl in self.DEX:
             if evo:
-                self.assertIn(
-                    evo, self.byNum, f"{display} evoluciona a {evo}, que no existe"
-                )
+                self.assertIn(evo, self.byNum, f"{display} evoluciona a {evo}, que no existe")
                 self.assertNotEqual(evo, num, f"{display} evoluciona a si mismo")
                 self.assertGreater(lvl, 0, f"{display} evoluciona sin nivel")
             else:
-                self.assertEqual(
-                    lvl, 0, f"{display} es forma final pero tiene nivel {lvl}"
-                )
+                self.assertEqual(lvl, 0, f"{display} es forma final pero tiene nivel {lvl}")
 
     def test_ninguna_cadena_evolutiva_hace_bucle(self):
         for num in self.byNum:
@@ -102,9 +95,7 @@ class TestDexData(unittest.TestCase):
                 self.assertNotIn(cur, seen, f"bucle evolutivo desde {num}")
                 seen.add(cur)
                 cur = self.byNum[cur][4]
-                self.assertLessEqual(
-                    len(seen), 5, f"cadena demasiado larga desde {num}"
-                )
+                self.assertLessEqual(len(seen), 5, f"cadena demasiado larga desde {num}")
 
     def test_todos_los_tipos_tienen_color(self):
         for num, slug, display, tipo, *_ in self.DEX:
@@ -117,34 +108,26 @@ class TestDexData(unittest.TestCase):
     def test_las_rarezas_apuntan_a_formas_base(self):
         evolucionadas = {row[4] for row in self.DEX if row[4]}
         for num in sorted(self.RARE | self.LEGENDARY):
-            self.assertIn(
-                num, self.byNum, f"rareza para una especie inexistente: {num}"
-            )
+            self.assertIn(num, self.byNum, f"rareza para una especie inexistente: {num}")
             self.assertNotIn(
                 num,
                 evolucionadas,
                 f"{self.byNum[num][2]} solo sale por evolucion: la rareza no le sirve",
             )
-        self.assertFalse(
-            self.RARE & self.LEGENDARY, "una especie no puede ser rara y legendaria"
-        )
+        self.assertFalse(self.RARE & self.LEGENDARY, "una especie no puede ser rara y legendaria")
 
     def test_los_iniciales_clasicos_existen(self):
         evolucionadas = {row[4] for row in self.DEX if row[4]}
         for num in self.CLASSIC:
             self.assertIn(num, self.byNum, f"inicial inexistente: {num}")
-            self.assertNotIn(
-                num, evolucionadas, f"{self.byNum[num][2]} no puede ser inicial"
-            )
+            self.assertNotIn(num, evolucionadas, f"{self.byNum[num][2]} no puede ser inicial")
 
     def test_hay_stats_base_de_las_151(self):
         for num in self.byNum:
             self.assertIn(num, self.STATS, f"faltan stats de {self.byNum[num][2]}")
             hp, atk, dfn, spe = self.STATS[num]
             for v in (hp, atk, dfn, spe):
-                self.assertTrue(
-                    0 < v <= 255, f"stat fuera de rango en {self.byNum[num][2]}: {v}"
-                )
+                self.assertTrue(0 < v <= 255, f"stat fuera de rango en {self.byNum[num][2]}: {v}")
 
     def test_los_nombres_traducidos_cuadran_con_su_fuente(self):
         # Los latinos se pintan con la fuente CP437 (un byte por caracter, sin
@@ -153,25 +136,17 @@ class TestDexData(unittest.TestCase):
         # comprobar.
         LATINOS, CJK = ("fr", "de"), ("ja", "ko")
         for num, langs in self.NAMES.items():
-            self.assertIn(
-                num, self.byNum, f"nombre traducido de una especie inexistente: {num}"
-            )
+            self.assertIn(num, self.byNum, f"nombre traducido de una especie inexistente: {num}")
             for lang, name in langs.items():
                 self.assertIn(lang, LATINOS + CJK, f"idioma inesperado: {lang}")
                 self.assertTrue(name, f"{num} {lang} vacio")
                 if lang in LATINOS:
                     self.assertTrue(name.isascii(), f"{num} {lang} no es ASCII: {name}")
-                    self.assertEqual(
-                        name, name.upper(), f"{num} {lang} lleva minusculas: {name}"
-                    )
-                    self.assertLessEqual(
-                        len(name), 12, f"{num} {lang} no cabe en pantalla: {name}"
-                    )
+                    self.assertEqual(name, name.upper(), f"{num} {lang} lleva minusculas: {name}")
+                    self.assertLessEqual(len(name), 12, f"{num} {lang} no cabe en pantalla: {name}")
                 else:
                     # el limite util son CARACTERES, no bytes: en UTF-8 cada kana o silaba hangul ocupa 3
-                    self.assertLessEqual(
-                        len(name), 8, f"{num} {lang} no cabe en pantalla: {name}"
-                    )
+                    self.assertLessEqual(len(name), 8, f"{num} {lang} no cabe en pantalla: {name}")
 
 
 class TestGeneratedFiles(unittest.TestCase):
@@ -203,7 +178,18 @@ class TestGeneratedFiles(unittest.TestCase):
         for name in ("dex.h", "species.h"):
             with open(os.path.join(ROOT, name)) as fh:
                 head = fh.read(400)
-            self.assertIn("GENERADO", head, f"{name} deberia decir que esta generado")
+            self.assertIn("GENERATED", head, f"{name} should say that it is generated")
+
+
+def sketch_source():
+    """Every *.ino joined in the order the Arduino builder compiles them."""
+    files = sorted(glob.glob(os.path.join(ROOT, "*.ino")))
+    files.sort(key=lambda path: os.path.basename(path) != "TamaPoke.ino")
+    parts = []
+    for path in files:
+        with open(path, encoding="utf-8") as fh:
+            parts.append(fh.read())
+    return "\n".join(parts)
 
 
 class TestSketchSanity(unittest.TestCase):
@@ -211,8 +197,7 @@ class TestSketchSanity(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(ROOT, "TamaPoke.ino")) as fh:
-            cls.ino = fh.read()
+        cls.ino = sketch_source()
 
     def test_el_sketch_no_lleva_caracteres_no_ascii_en_literales_de_pantalla(self):
         # los comentarios pueden llevar lo que quieran; los literales, no:
@@ -274,14 +259,12 @@ class TestBuffersDeTexto(unittest.TestCase):
         ids = re.findall(r"\b(S_[A-Z0-9_]+)\b", cuerpo)
         filas = fmt.extract_table(leer("i18n.cpp"), "STRINGS", len(cls.LANGS))
         cls.LIT = {sid: [fila[k] for fila in filas] for k, sid in enumerate(ids)}
-        cls.ino = leer("TamaPoke.ino").splitlines()
+        cls.ino = sketch_source().splitlines()
         cls.APODO = int(re.search(r"char\s+nick\[(\d+)\]", leer("pet.h")).group(1)) - 1
         base = max(len(row[2].encode()) for row in DEX)
         cls.NOMBRE = {}
         for lang in cls.LANGS:
-            propios = [
-                n[lang.lower()] for n in LOCAL_NAMES.values() if lang.lower() in n
-            ]
+            propios = [n[lang.lower()] for n in LOCAL_NAMES.values() if lang.lower() in n]
             cls.NOMBRE[lang] = max([base] + [len(n.encode("utf-8")) for n in propios])
 
     @staticmethod
@@ -341,16 +324,12 @@ class TestBuffersDeTexto(unittest.TestCase):
                 (
                     int(d.group(1))
                     for k in range(n - 2, -1, -1)
-                    for d in [
-                        re.search(r"\bchar\s+" + var + r"\s*\[(\d+)\]", self.ino[k])
-                    ]
+                    for d in [re.search(r"\bchar\s+" + var + r"\s*\[(\d+)\]", self.ino[k])]
                     if d
                 ),
                 None,
             )
-            self.assertIsNotNone(
-                tam, f"TamaPoke.ino:{n}: no encuentro la declaracion de {var}"
-            )
+            self.assertIsNotNone(tam, f"TamaPoke.ino:{n}: no encuentro la declaracion de {var}")
             revisadas += 1
             for li, lang in enumerate(self.LANGS):
                 with self.subTest(linea=n, id=sid, idioma=lang):
@@ -360,9 +339,7 @@ class TestBuffersDeTexto(unittest.TestCase):
                         tam,
                         f"TamaPoke.ino:{n}: {var}[{tam}] con {sid} en {lang} necesita {peor} bytes",
                     )
-        self.assertGreater(
-            revisadas, 10, "el patron de snprintf ya no encuentra las llamadas"
-        )
+        self.assertGreater(revisadas, 10, "el patron de snprintf ya no encuentra las llamadas")
 
 
 if __name__ == "__main__":

@@ -28,17 +28,17 @@ silently left unchecked.
 
   python3 tools/test_i18n_formats.py
 """
+
 import os
 import re
 import sys
 
 HERE = os.path.dirname(__file__)
-I18N_CPP = os.path.join(HERE, '..', 'i18n.cpp')
+I18N_CPP = os.path.join(HERE, "..", "i18n.cpp")
 
-LANGS = ['ES', 'EN', 'FR', 'DE', 'IT', 'PT', 'JA', 'KO', 'NL']
+LANGS = ["ES", "EN", "FR", "DE", "IT", "PT", "JA", "KO", "NL"]
 STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
-SPEC_RE = re.compile(
-    r'%[-+ #0]*[\d.]*(?:l|h|ll|hh)?[diouxXeEfFgGaAcspn%]')
+SPEC_RE = re.compile(r"%[-+ #0]*[\d.]*(?:l|h|ll|hh)?[diouxXeEfFgGaAcspn%]")
 
 
 def extract_balanced_blocks(text, count):
@@ -52,41 +52,39 @@ def extract_balanced_blocks(text, count):
     depth = 0
     start = None
     for i, ch in enumerate(text):
-        if ch == '{':
+        if ch == "{":
             if depth == 0:
                 start = i
             depth += 1
-        elif ch == '}':
+        elif ch == "}":
             depth -= 1
             if depth == 0:
-                blocks.append(text[start + 1:i])
+                blocks.append(text[start + 1 : i])
                 if len(blocks) == count:
                     return blocks
-    raise ValueError(
-        f'expected {count} top-level blocks, found {len(blocks)}')
+    raise ValueError(f"expected {count} top-level blocks, found {len(blocks)}")
 
 
 def extract_table(source, var_name, count):
     """Find the `var_name[...][...] = { ... };` table and return its
     `count` per-language string lists."""
-    m = re.search(
-        rf'\b{re.escape(var_name)}\s*\[[^;{{]*\]\s*=\s*\{{', source)
+    m = re.search(rf"\b{re.escape(var_name)}\s*\[[^;{{]*\]\s*=\s*\{{", source)
     if not m:
-        raise ValueError(f'table {var_name} not found')
+        raise ValueError(f"table {var_name} not found")
     # body starts at the '{' the regex matched; extract_balanced_blocks
     # wants to see that opening brace as depth 0 -> 1, so start there.
     body_start = m.end() - 1
     depth = 0
     for i in range(body_start, len(source)):
-        if source[i] == '{':
+        if source[i] == "{":
             depth += 1
-        elif source[i] == '}':
+        elif source[i] == "}":
             depth -= 1
             if depth == 0:
-                body = source[body_start:i + 1]
+                body = source[body_start : i + 1]
                 break
     else:
-        raise ValueError(f'unterminated table {var_name}')
+        raise ValueError(f"unterminated table {var_name}")
     lang_blocks = extract_balanced_blocks(body[1:-1], count)
     return [STRING_RE.findall(block) for block in lang_blocks]
 
@@ -95,74 +93,61 @@ def check_table(source, var_name, expected_len, label_for):
     """Validate one [LANG_COUNT][N] table. Returns error strings."""
     errors = []
     rows = extract_table(source, var_name, len(LANGS))
-    for lang, row in zip(LANGS, rows):
+    for lang, row in zip(LANGS, rows, strict=False):
         if len(row) != expected_len:
-            errors.append(
-                f'{var_name}[{lang}] has {len(row)} entries, '
-                f'expected {expected_len}')
+            errors.append(f"{var_name}[{lang}] has {len(row)} entries, expected {expected_len}")
     if errors:
         return errors  # zip() below assumes equal-length rows
 
-    for idx, texts in enumerate(zip(*rows)):
+    for idx, texts in enumerate(zip(*rows, strict=False)):
         specs = {tuple(SPEC_RE.findall(t)) for t in texts}
         if len(specs) != 1:
-            per_lang = {
-                lang: SPEC_RE.findall(t) for lang, t in zip(LANGS, texts)
-            }
-            errors.append(
-                f'{var_name}[*][{label_for(idx)}] specifiers differ '
-                f'across languages: {per_lang}')
+            per_lang = {lang: SPEC_RE.findall(t) for lang, t in zip(LANGS, texts, strict=False)}
+            errors.append(f"{var_name}[*][{label_for(idx)}] specifiers differ across languages: {per_lang}")
     return errors
 
 
 def count_enumerators(header_path, enum_name, terminator):
     """Count comma-separated enumerators before `terminator`."""
-    src = open(header_path, encoding='utf-8').read()
-    m = re.search(
-        rf'enum\s+{enum_name}\s*(?::\s*\w+\s*)?\{{(.*?)\}};', src, re.S)
+    src = open(header_path, encoding="utf-8").read()
+    m = re.search(rf"enum\s+{enum_name}\s*(?::\s*\w+\s*)?\{{(.*?)\}};", src, re.S)
     if not m:
-        raise ValueError(f'enum {enum_name} not found in {header_path}')
+        raise ValueError(f"enum {enum_name} not found in {header_path}")
     # strip line comments first: they sit between enumerators, not just
     # at line ends, so a plain comma-split would swallow them into names
-    body = re.sub(r'//[^\n]*', '', m.group(1))
-    names = [
-        n.strip().split('=')[0].strip()
-        for n in body.split(',') if n.strip()
-    ]
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    names = [n.strip().split("=")[0].strip() for n in body.split(",") if n.strip()]
     if terminator not in names:
-        raise ValueError(f'{terminator} not found in enum {enum_name}')
+        raise ValueError(f"{terminator} not found in enum {enum_name}")
     return names.index(terminator)
 
 
 def main():
-    source = open(I18N_CPP, encoding='utf-8').read()
-    i18n_hpp = os.path.join(HERE, '..', 'i18n.h')
+    source = open(I18N_CPP, encoding="utf-8").read()
+    i18n_hpp = os.path.join(HERE, "..", "i18n.h")
 
-    str_count = count_enumerators(i18n_hpp, 'StrId', 'STR_COUNT')
+    str_count = count_enumerators(i18n_hpp, "StrId", "STR_COUNT")
     med_count = 8  # MED_COUNT, #define'd in include/pet.hpp
 
     errors = []
-    errors += check_table(
-        source, 'STRINGS', str_count, lambda i: f'StrId {i}')
-    errors += check_table(
-        source, 'MED_NAME', med_count, lambda i: f'medal {i}')
-    errors += check_table(
-        source, 'MED_LBL', med_count, lambda i: f'medal {i}')
-    errors += check_table(
-        source, 'MED_DSC', med_count, lambda i: f'medal {i}')
+    errors += check_table(source, "STRINGS", str_count, lambda i: f"StrId {i}")
+    errors += check_table(source, "MED_NAME", med_count, lambda i: f"medal {i}")
+    errors += check_table(source, "MED_LBL", med_count, lambda i: f"medal {i}")
+    errors += check_table(source, "MED_DSC", med_count, lambda i: f"medal {i}")
 
     if errors:
-        print(f'{len(errors)} i18n consistency error(s):')
+        print(f"{len(errors)} i18n consistency error(s):")
         for e in errors:
-            print(f'  - {e}')
+            print(f"  - {e}")
         return 1
 
     print(
-        f'OK: STRINGS ({str_count} ids) and the 3 medal tables '
-        f'({med_count} medals) are consistent across all '
-        f'{len(LANGS)} languages.')
+        f"OK: STRINGS ({str_count} ids) and the 3 medal tables "
+        f"({med_count} medals) are consistent across all "
+        f"{len(LANGS)} languages."
+    )
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

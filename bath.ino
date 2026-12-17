@@ -18,7 +18,7 @@ void drawBath() {
     if (bathPending) {
       bathPending = false;
       pet.clean();
-      // pose de alegria al quedar limpio
+      // joy pose once clean
       if (pmd.has(PMD_POSE)) {
         beh.mode = 2;
         beh.act = PMD_POSE;
@@ -30,7 +30,7 @@ void drawBath() {
   }
   uint32_t left = bathUntil - now;
   if (left > 800) {
-    // espuma: pompas meciendose y subiendo poco a poco
+    // foam: bubbles swaying and slowly rising
     float t = now / 220.0f;
     for (auto &b : bubbles) {
       int bx = b.x + (int)(sinf(t + b.ph) * 6);
@@ -40,7 +40,7 @@ void drawBath() {
       gfx->fillCircle(bx - b.r / 3, by - b.r / 3, b.r / 4, UI_BG_DAY);
     }
   } else {
-    // las pompas revientan: destellos
+    // the bubbles pop: sparkles
     for (int i = 0; i < 8; i++) {
       auto &b = bubbles[i];
       int sx = b.x + (i % 3) * 6 - 6, sy = b.y - 18;

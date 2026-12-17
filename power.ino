@@ -1,20 +1,18 @@
 static bool trainingNeedsRelease = false;
-bool swallowGesture = false; // el toque que despierta no acciona nada
-uint32_t holdStart = 0;     // pulsacion larga sobre el bicho
-uint32_t confirmUntil = 0;  // dialogo "soltar?" activo hasta este millis
-uint32_t choiceUntil = 0;   // se cierra solo a este millis
-int16_t tX0, tY0, tXl, tYl; // gesto en curso (inicio y ultima posicion)
+bool swallowGesture = false;  // the touch that wakes it triggers nothing
+uint32_t holdStart = 0;       // long press on the pet
+uint32_t confirmUntil = 0;    // the "release?" dialog is active until this millis
+uint32_t choiceUntil = 0;     // closes by itself at this millis
+int16_t tX0, tY0, tXl, tYl;   // gesture in progress (start and last position)
 uint32_t tStart = 0;
 bool holdFired = false;
 static bool touchNeedsRelease = false;
-static uint8_t panelBrightness = 255;  // ultimo brillo enviado al panel (255 = forzar el primero)
+static uint8_t panelBrightness = 255;  // last brightness sent to the panel (255 = force the first)
 static char controlToast[48] = "";
 static uint32_t controlToastUntil = 0;
 static bool controlToastVisible = false;
 
-bool screenIsLocked() {
-  return screenLock.locked();
-}
+bool screenIsLocked() { return screenLock.locked(); }
 
 void showControlToast(const char *text, uint32_t duration = 1200) {
   if (screenIsLocked()) return;  // sync/pet/serial feedback cannot wake a pocketed device
@@ -53,7 +51,10 @@ void bootLongPress() { startTimePairing(); }
 void pollBootButton() {
   if (screenLock.locked()) return;
   BootButton::Action action = bootButton.update(digitalRead(BOOT_BUTTON_PIN) == LOW, millis());
-  if (bootButton.active()) { screenOff = false; wakeUI(); }
+  if (bootButton.active()) {
+    screenOff = false;
+    wakeUI();
+  }
   if (action == BootButton::SINGLE) {
     audioSetEnabled(!audioEnabled());  // existing NVS tamapoke/snd setting
     Serial.printf("BOOT single: sound %s (saved)\n", audioEnabled() ? "on" : "muted");
@@ -112,7 +113,7 @@ void updateScreenLock(uint32_t now) {
   }
 }
 
-// estado de consumo actual (ver power.h)
+// current power state (see power.h)
 PowerCtx powerCtx(uint32_t now) {
   PowerCtx c;
   c.idleMs = idleSince(now, lastInteract);
@@ -127,26 +128,29 @@ PowerCtx powerCtx(uint32_t now) {
   return c;
 }
 
-// el usuario ha interactuado: vuelve el ritmo normal de dibujo (sin esperar al proximo
-// frame de un ritmo lento) y el amplificador se enciende antes de que suene nada
+// the user interacted: normal draw rate returns (without waiting for the next
+// frame of a slow rate) and the amplifier turns on before anything sounds
 void wakeUI() {
   if (screenIsLocked()) return;
   uint32_t now = millis();
   uint32_t iv = frameIntervalMs(powerCtx(now));
-  bool slow = !iv || iv > 100;  // pantalla apagada o ritmo lento: se dibuja ya, sin esperar al frame
+  bool slow = !iv || iv > 100;  // screen off or slow rate: draw now, without waiting for the frame
   lastInteract = now;
-  // el frame forzado respeta los 85 ms entre redibujados (si no, solapa el DMA del anterior)
+  // the forced frame respects the 85 ms between redraws (otherwise it overlaps the previous
+  // DMA)
   if (slow) lastRender = (now - lastRender >= 85) ? 0 : lastRender - 15;
   audioSetIdle(false);
 }
 
-// brillo segun sueno + inactividad (proteccion del AMOLED) y bateria
+// brightness by sleep + inactivity (AMOLED protection) and battery
 void updateBrightness(uint32_t now) {
   if (panelSleeping) return;  // brightness/auto-dim must never wake a sleeping panel
-  // los eventos visibles despiertan la pantalla solos
+  // visible events wake the screen by themselves
   if (!screenOff && (pet.evolving() || pet.ceremony || pet.eating() || pet.showHeart())) {
-    if (dimStageFor(idleSince(now, lastInteract)) != DIM_AWAKE) wakeUI();
-    else lastInteract = now;
+    if (dimStageFor(idleSince(now, lastInteract)) != DIM_AWAKE)
+      wakeUI();
+    else
+      lastInteract = now;
   }
   PowerCtx c = powerCtx(now);
   dimStage = dimStageFor(c.idleMs);
@@ -157,14 +161,14 @@ void updateBrightness(uint32_t now) {
   }
 }
 
-// Pausa de un pase del bucle que no ha dibujado. Con la pantalla apagada, o encendida pero casi
-// apagada (5 min sin tocar), y sin USB se duerme la CPU (light sleep) hasta el proximo frame o
-// 200 ms: despierta por el temporizador o por un toque (el INT del tactil baja). Con USB no, para
-// no perder el puerto serie de la tarjeta SD: se mira sin cache, por si se acaba de enchufar.
+// Pause of a loop pass that did not draw. With the screen off, or on but almost off
+// (5 min without touch), and no USB, the CPU sleeps (light sleep) until the next frame or
+// 200 ms: it wakes on the timer or on a touch (the touch INT goes low). Not with USB, so
+// as not to lose the SD card serial port: checked uncached, in case it was just plugged in.
 void idleWait(PowerCtx c) {
   // no sleep during a gesture/radio operation or while QSPI DMA is in flight
   bool locked = screenIsLocked();
-  // con la pantalla apagada por PWR el tactil no despierta la CPU (#43)
+  // with the screen off via PWR, touch does not wake the CPU (#43)
   bool touchWake = !locked && !screenOff;
   bool controlsBusy = false;
   // PWR must wake at its FIRST edge, then stay awake through
@@ -173,10 +177,19 @@ void idleWait(PowerCtx c) {
   bool syncBusy = manualSyncState != SYNC_IDLE || btTimeBusy();
   if (!controlsBusy && !syncBusy && lightSleepAllowed(c) && millis() - lastRender >= 100 && !audioBusy()) {
     c.usb = usbPresentNow();
-    if (!lightSleepAllowed(c)) { delay(idleDelayMs(c)); return; }
-    if (touchWake && digitalRead(TP_INT) == LOW) { gTouchIrq = true; delay(1); return; }
-    if (digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED ||
-        (!locked && digitalRead(BOOT_BUTTON_PIN) == LOW)) { delay(1); return; }
+    if (!lightSleepAllowed(c)) {
+      delay(idleDelayMs(c));
+      return;
+    }
+    if (touchWake && digitalRead(TP_INT) == LOW) {
+      gTouchIrq = true;
+      delay(1);
+      return;
+    }
+    if (digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED || (!locked && digitalRead(BOOT_BUTTON_PIN) == LOW)) {
+      delay(1);
+      return;
+    }
     uint32_t ms = POWER_SLEEP_MS;
     uint32_t iv = frameIntervalMs(c);
     if (iv) {
