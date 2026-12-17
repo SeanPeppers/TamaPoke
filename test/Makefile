@@ -12,7 +12,7 @@ BIN      := $(BUILD)/tamapoke_tests
 
 SOURCES := main.cpp shim/shim.cpp $(wildcard test_*.cpp) \
            $(addprefix $(SRC_DIR)/,pet.cpp i18n.cpp screenlock.cpp trainingtouch.cpp clockzone.cpp \
-             pmdmon.cpp desktop/strip.cpp)
+             pmdmon.cpp desktop/walker.cpp)
 HEADERS := framework.h $(wildcard shim/*.h $(SRC_DIR)/*.h $(SRC_DIR)/desktop/*.h)
 
 .PHONY: all run clean asan

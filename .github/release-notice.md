@@ -1,0 +1,1 @@
+Personal, non-commercial fan project, based on TamaPoke by Quique Tortosa (https://github.com/socquique/TamaPoke). Code is CC BY-NC-SA 4.0 (no selling it or devices that run it); the sprites are from PMD SpriteCollab (CC BY-NC, Pokémon © Nintendo/Game Freak).

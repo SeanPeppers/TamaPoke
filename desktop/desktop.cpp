@@ -3,11 +3,15 @@
 #include <stdlib.h>
 #include <algorithm>
 #include "../species.h"
+#include "platform.h"
 
 namespace {
-const int RING = 5;  // dark edge around the game's round screen
-const uint32_t RING_ARGB = 0xFF20242F;
-const int GAP = 4;  // between the game and the Pokemon
+const int RING = 22;  // dark edge around the game's round screen, to move it
+const uint32_t RING_ARGB = 0xFF20242F, RIM_ARGB = 0xFF444E70, CLOSE_ARGB = 0xFFE8503A,
+               CROSS_ARGB = 0xFFFFFFFF;
+const int CLOSE_RADIUS = 15;
+const uint32_t HOLD_MS = 250;  // a longer press, or one that moves, is not a click
+const int CLICK_SLACK = 6;
 
 // The egg is a drawing made of letters; this turns it into a sprite with one action.
 std::unique_ptr<PmdMon> eggSprite() {
@@ -35,7 +39,7 @@ std::unique_ptr<PmdMon> eggSprite() {
   return mon->parse(data, (uint32_t)file.size()) ? std::move(mon) : nullptr;
 }
 
-std::unique_ptr<PmdMon> sprite(const TeamMember &m) {
+std::unique_ptr<PmdMon> sprite(const GamePet &m) {
   if (m.dex < 1) return eggSprite();
   auto mon = std::make_unique<PmdMon>();
   return mon->load((uint16_t)m.dex, m.shiny) ? std::move(mon) : eggSprite();
@@ -45,12 +49,12 @@ std::unique_ptr<PmdMon> sprite(const TeamMember &m) {
 bool Desktop::begin() {
   if (!hostLoadSave()) return false;
   gameBegin();
-  updateTeam();
+  updatePet();
   if (gameIsNew())
-    setOpen(true, -1);
+    setOpen(true);
   else
     gameSetOpen(false);
-  return strip_.count() > 0;
+  return walker_.ready();
 }
 
 void Desktop::end() {
@@ -58,83 +62,151 @@ void Desktop::end() {
   hostSaveFlush();
 }
 
-void Desktop::updateTeam() {
-  std::vector<TeamMember> now = gameTeam();
-  for (size_t i = 0; i < now.size(); i++)
-    if (i >= team_.size() || !(now[i] == team_[i])) strip_.set(i, sprite(now[i]));
-  strip_.keepOnly(now.size());
-  team_ = now;
-  if (!strip_.count()) return;
-  strip_.setAsleep(0, gamePetAsleep());
-  strip_.setCalling(0, !open_ && (gameIsNew() || gamePetNeedsYou()));
+void Desktop::updatePet() {
+  GamePet pet = gamePet();
+  if (pet.dex != shown_.dex || pet.shiny != shown_.shiny) walker_.set(sprite(pet));
+  shown_ = pet;
+  walker_.setAsleep(pet.asleep);
+  walker_.setCalling(gameIsNew() || !pet.need.empty());
+  if (!open_ && width() && gameSettings().alerts && alerts_.due(pet.need, now_))
+    notify(pet.name + " " + pet.need, "Click it to help.");
+  if (gameSettings().size != size_) applySize();
 }
 
-void Desktop::resize(int width, int zoom, int gameZoom) {
-  strip_.resize(width, zoom);
+void Desktop::resize(int width, int height, int zoom, int gameZoom) {
+  walker_.resize(width, zoom);
+  height_ = height;
+  zoom_ = zoom;
   gameZoom_ = std::max(1, gameZoom);
+  applySize();
+  if (open_ && panelX_ < 0) {  // the first time, it opened before the screen's size was known
+    panelX_ = width / 2;
+    panelY_ = height_ - walker_.height();
+  }
+}
+
+void Desktop::applySize() {
+  static const int THIRDS[] = {2, 3, 5};  // small, normal, large
+  size_ = gameSettings().size;
+  walker_.resize(width(), std::max(1, zoom_ * THIRDS[size_] / 3));
 }
 
 int Desktop::panelSize() const { return (GAME_SIZE + 2 * RING) * gameZoom_; }
-int Desktop::height() const { return strip_.height() + (open_ ? panelSize() + GAP : 0); }
+
+// Always whole on the screen, wherever it was left.
 Rect Desktop::panel() const {
-  int middle = panelMiddle_ < 0 ? width() / 2 : panelMiddle_;
-  return {std::max(0, std::min(middle - panelSize() / 2, width() - panelSize())), 0, panelSize(),
-          panelSize()};
+  int size = panelSize();
+  return {std::max(0, std::min(panelX_ - size / 2, width() - size)),
+          std::max(0, std::min(panelY_, height_) - size), size, size};
 }
 
-void Desktop::setOpen(bool open, int x) {
-  if (touching_) release();
+Rect Desktop::closeButton() const {
+  Rect p = panel();
+  int away = (int)((GAME_SIZE / 2 + RING / 2) * gameZoom_ * M_SQRT1_2), r = CLOSE_RADIUS * gameZoom_;
+  return {p.x + p.w / 2 + away - r, p.y + p.h / 2 - away - r, 2 * r, 2 * r};
+}
+
+void Desktop::setOpen(bool open) {
+  if (open && !moved_) {  // over the Pokemon
+    panelX_ = width() ? walker_.centre() : -1;
+    panelY_ = height_ - walker_.height();
+  }
+  if (!open) {  // it falls out of the game
+    Rect p = panel();
+    walker_.hold(p.x + p.w / 2, height_ - p.y - p.h);
+    walker_.drop();
+  }
   open_ = open;
-  panelMiddle_ = x;
+  walker_.setHidden(open);
   gameSetOpen(open);
-  teamAt_ = 0;
+}
+
+// Called for each move and on release too: a quick drag can end before the next step().
+void Desktop::drag(uint32_t now) {
+  if (grab_ != POKEMON && grab_ != EDGE) return;
+  int slack = CLICK_SLACK * gameZoom_;
+  if (abs(mouseX_ - pressX_) > slack || abs(mouseY_ - pressY_) > slack || now - pressedAt_ > HOLD_MS)
+    dragging_ = true;
+  if (!dragging_) return;
+  int x = mouseX_ + grabX_, y = mouseY_ + grabY_;
+  if (grab_ == POKEMON) {
+    walker_.hold(x, height_ - y);
+  } else if (panelX_ != x || panelY_ != y) {
+    panelX_ = std::max(0, x);
+    panelY_ = y;
+    moved_ = panelMoved_ = true;
+  }
 }
 
 bool Desktop::step(uint32_t now) {
+  now_ = now;
   gameTick();
   hostSaveFlush();
-  if (!teamAt_ || now - teamAt_ > 500) {
-    teamAt_ = now | 1;
-    updateTeam();
+  if (!petAt_ || now - petAt_ > 500) {
+    petAt_ = now | 1;
+    updatePet();
   }
-  bool changed = strip_.step(now);
+  drag(now);
+  bool changed = panelMoved_;
+  panelMoved_ = false;
+  if (walker_.step(now)) changed = true;
   if (open_ && gameFrames() != framesSeen_) changed = true;
   framesSeen_ = gameFrames();
   return changed;
 }
 
-void Desktop::draw(uint32_t *px) const {
-  Picture to = {px, width(), height()};
-  std::fill(px, px + (size_t)to.w * to.h, 0);
-  strip_.draw(to, to.h - strip_.height());
-  if (!open_) return;
-  Rect p = panel();
-  const uint16_t *game = gamePixels();
-  const int middle = GAME_SIZE / 2 + RING;
-  for (int y = 0; y < p.h / gameZoom_; y++)
-    for (int x = 0; x < p.w / gameZoom_; x++) {
-      int away = (x - middle) * (x - middle) + (y - middle) * (y - middle);
-      if (away > middle * middle) continue;
-      bool edge = away >= (middle - RING) * (middle - RING);
-      uint32_t colour = edge ? RING_ARGB : argbFrom565(game[(y - RING) * GAME_SIZE + x - RING]);
-      to.fill({p.x + x * gameZoom_, p.y + y * gameZoom_, gameZoom_, gameZoom_}, colour);
-    }
+std::vector<Rect> Desktop::draw(uint32_t *px) const {
+  Picture to = {px, width(), height_};
+  if (open_) {
+    Rect p = panel();
+    const uint16_t *game = gamePixels();
+    const int middle = GAME_SIZE / 2 + RING, inside = GAME_SIZE / 2;
+    for (int y = 0; y < 2 * middle; y++)
+      for (int x = 0; x < 2 * middle; x++) {
+        int away = (x - middle) * (x - middle) + (y - middle) * (y - middle);
+        if (away > middle * middle) continue;
+        uint32_t colour = away > (middle - 2) * (middle - 2) ? RIM_ARGB
+                          : away >= inside * inside          ? RING_ARGB
+                                                    : argbFrom565(game[(y - RING) * GAME_SIZE + x - RING]);
+        to.fill({p.x + x * gameZoom_, p.y + y * gameZoom_, gameZoom_, gameZoom_}, colour);
+      }
+    Rect b = closeButton();
+    const int r = CLOSE_RADIUS;
+    for (int y = -r; y < r; y++)
+      for (int x = -r; x < r; x++) {
+        if (x * x + y * y >= r * r) continue;
+        bool cross = abs(x) <= 6 && abs(abs(x) - abs(y)) <= 1;
+        to.fill({b.x + (x + r) * gameZoom_, b.y + (y + r) * gameZoom_, gameZoom_, gameZoom_},
+                cross ? CROSS_ARGB : CLOSE_ARGB);
+      }
+  }
+  walker_.draw(to, height_);
+  std::vector<Rect> drawn = {walker_.painted(height_)};
+  if (open_) drawn.push_back(panel());
+  return drawn;
 }
 
 std::vector<Rect> Desktop::solid() const {
-  std::vector<Rect> all = strip_.bounds();
-  int top = height() - strip_.height();
-  for (Rect &r : all) r.y += top;
-  if (open_) {  // the circle, in bands
-    Rect p = panel();
-    const int BAND = 12, radius = p.h / 2;
-    for (int y = 0; y < p.h; y += BAND) {
-      int dy = std::min(abs(y - radius), abs(y + BAND - radius));
-      int half = (int)sqrt((double)(radius * radius - dy * dy));
-      all.push_back({p.x + radius - half, p.y + y, half * 2, std::min(BAND, p.h - y)});
-    }
+  std::vector<Rect> all = {walker_.bounds(height_)};
+  if (!open_) return all;
+  all.push_back(closeButton());
+  Rect p = panel();  // the circle, in bands
+  const int BAND = 12, radius = p.h / 2;
+  for (int y = 0; y < p.h; y += BAND) {
+    int dy = std::min(abs(y - radius), abs(y + BAND - radius));
+    int half = (int)sqrt((double)(radius * radius - dy * dy));
+    all.push_back({p.x + radius - half, p.y + y, half * 2, std::min(BAND, p.h - y)});
   }
   return all;
+}
+
+Desktop::Grab Desktop::partAt(int x, int y) const {
+  if (walker_.bounds(height_).contains(x, y)) return POKEMON;
+  if (!open_) return NOTHING;
+  if (closeButton().contains(x, y)) return CLOSE;
+  Rect p = panel();
+  double away = hypot(x - p.x - p.w / 2.0, y - p.y - p.h / 2.0);
+  return away < GAME_SIZE * gameZoom_ / 2.0 ? GAME : away <= p.w / 2.0 ? EDGE : NOTHING;
 }
 
 void Desktop::touch(bool down, int x, int y) {
@@ -143,30 +215,46 @@ void Desktop::touch(bool down, int x, int y) {
 }
 
 void Desktop::press(int x, int y) {
-  if (open_ && panel().contains(x, y)) {
-    touching_ = true;
+  grab_ = partAt(x, y);
+  dragging_ = false;
+  pressX_ = mouseX_ = x;
+  pressY_ = mouseY_ = y;
+  pressedAt_ = now_;
+  if (grab_ == GAME) {
     touch(true, x, y);
-    return;
+  } else if (grab_ == EDGE) {
+    Rect p = panel();
+    grabX_ = p.x + p.w / 2 - x;
+    grabY_ = p.y + p.h - y;
+  } else if (grab_ == POKEMON) {
+    grabX_ = walker_.centre() - x;
+    grabY_ = height_ - walker_.lift() - y;
   }
-  int i = strip_.find(x, y - (height() - strip_.height()));
-  if (i == 0)
-    setOpen(!open_, x);
-  else if (i > 0)
-    strip_.pet((size_t)i);
 }
 
 void Desktop::move(int x, int y) {
-  if (touching_) touch(true, x, y);
+  mouseX_ = x;
+  mouseY_ = y;
+  if (grab_ == GAME) touch(true, x, y);
+  drag(now_);
 }
 
 void Desktop::release() {
-  if (touching_) touch(false, 0, 0);
-  touching_ = false;
+  Grab was = grab_;
+  grab_ = NOTHING;
+  if (was == GAME) touch(false, 0, 0);
+  if (was == CLOSE && partAt(mouseX_, mouseY_) == CLOSE) setOpen(false);
+  if (was != POKEMON) return;
+  if (dragging_)
+    walker_.drop();
+  else
+    setOpen(true);
 }
 
 void Desktop::rightClick(int x, int y) {
-  if (open_ && panel().contains(x, y))
-    setOpen(false, 0);
-  else if (strip_.find(x, y - (height() - strip_.height())) >= 0)
+  Grab part = partAt(x, y);
+  if (part == POKEMON)
     quit_ = true;
+  else if (part != NOTHING)
+    setOpen(false);
 }

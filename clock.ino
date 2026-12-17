@@ -1,3 +1,4 @@
+// The board's settings screen; the desktop version has its own (desktop/settings.ino).
 // The user sets their LOCAL time. Without a time zone (the normal case) it is used as is,
 // as always; with a zone set (TZ) it is converted to UTC with mktime. Preserves the local
 // day (does not break streak/age) and applies no aging.
@@ -128,14 +129,7 @@ void clockTap(int16_t x, int16_t y) {
   }
   if (y >= LANG_PILL_Y && y <= LANG_PILL_Y + LANG_PILL_H) {
     if (x >= SND_PILL_X && x < SND_PILL_X + SND_PILL_W) {  // cicla sonido: alto, medio, bajo, apagado
-      if (!audioEnabled()) {
-        audioSetVolume(0);
-        audioSetEnabled(true);
-      } else if (audioVolume() + 1 < VOL_LEVELS) {
-        audioSetVolume(audioVolume() + 1);
-      } else {
-        audioSetEnabled(false);
-      }
+      cycleSound();
       if (audioEnabled()) sfxPlay(SFX_TAP);  // the new level is heard
       return;
     }

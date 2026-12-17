@@ -7,6 +7,10 @@ catch wild ones, and keep them in a box.
 This is a modified version of [TamaPoke](https://github.com/socquique/TamaPoke) by Quique
 Tortosa and contributors, based on commit `5dd2fbb` (v1.25).
 
+> Personal, non-commercial fan project. Code is CC BY-NC-SA 4.0 (no selling it or devices that
+> run it); the sprites are from PMD SpriteCollab (CC BY-NC, Pokémon © Nintendo/Game Freak).
+> See [License](#license) and [Credits](CREDITS.md).
+
 ## What is different from the original
 
 - 493 Pokemon instead of 151, all with shinies, compressed from 139 MB to 4 MB.
@@ -41,9 +45,8 @@ seasons and the time of day.
 
 ## On your computer
 
-The same game also runs on Windows and Linux, over your other windows: your Pokemon and the
-last five from your box walk along the bottom of the screen while you work. It is one file,
-with nothing to install:
+The same game also runs on Windows and Linux, over your other windows: your Pokemon walks
+along the bottom of the screen while you work. It is one file, with nothing to install:
 
 - **Windows:** download `TamaPoke.exe` and double-click it. Windows may warn that it does not
   know the program, because it is not signed: press *More info*, then *Run anyway*.
@@ -52,12 +55,15 @@ with nothing to install:
 
 | Do this | To |
 |---|---|
-| Click your Pokemon | open or close the game; the mouse works like a finger |
-| Click one from the box | pet it |
-| Right-click the game | close it |
-| Right-click a Pokemon | quit (the game saves by itself) |
+| Click your Pokemon | open the game, with it inside; the mouse works like a finger |
+| Hold your Pokemon | carry it somewhere else |
+| Hold the dark edge of the game | move the game |
+| Press the red cross, or right-click the game | close it |
+| Swipe down in the game | settings: sound, alerts, size, language, quit |
+| Right-click your Pokemon | quit (the game saves by itself) |
 
-A yellow `!` means that your Pokemon needs you. Clicks anywhere else go to the window below.
+When your Pokemon needs you, a yellow `!` appears over it and you get a notification. Clicks
+anywhere else go to the window below.
 
 The computer has its own save, separate from the board's: `%APPDATA%\TamaPoke` on Windows,
 `~/.local/share/tamapoke` on Linux. Time passes while it is closed, as on the board. When it
@@ -66,6 +72,20 @@ setup.
 
 Build both with `nix-shell desktop/shell.nix --run desktop/build.sh`, after installing the
 libraries below. They go into `out/desktop/`.
+
+## Two versions, one game
+
+The pet, the battles, the box and the drawings are shared, so a change there reaches both. The
+rest belongs to one version and cannot break the other:
+
+| | Board | Computer |
+|---|---|---|
+| Settings screen | `clock.ino` | `desktop/settings.ino` |
+| Hardware, or what replaces it | `power.h`, `rtcbat.cpp`, `audio.cpp`, `nettime.cpp`, `bttime.cpp` | `desktop/host.cpp`, `desktop/overlay_*.cpp` |
+| Publish an update | `git tag board-2 && git push origin board-2` | `git tag desktop-2 && git push origin desktop-2` |
+
+Each has its own numbers. GitHub builds the files and adds them to the releases; the computer
+version is first played on a real Windows (`desktop/test_windows.ps1`).
 
 ## Map of the code
 
@@ -85,7 +105,7 @@ libraries below. They go into `out/desktop/`.
 | `nettime.cpp`, `bttime.cpp`, `weather.h` | Wi-Fi time and weather, Bluetooth time |
 | `dex.h`, `species.h` | generated, do not edit |
 | `pmdmon.cpp` | reading animated sprites, shared with the desktop game |
-| `desktop/` | the desktop game: `desktop.cpp` joins the walking Pokemon (`strip.cpp`) with the board's game (`game.ino`); `host.cpp` and `host/` stand in for the hardware; `overlay_*.cpp` are the windows |
+| `desktop/` | the desktop game: `desktop.cpp` joins the walking Pokemon (`walker.cpp`) with the board's game (`game.ino`); `host.cpp` and `host/` stand in for the hardware; `overlay_*.cpp` are the windows |
 | `tools/` | generators for the Pokedex, sprites and habitats |
 | `test/` | tests that run on a PC |
 

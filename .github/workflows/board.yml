@@ -1,0 +1,32 @@
+# The board's firmware. A tag like board-3 publishes it: git tag board-3 && git push origin board-3
+name: Board
+
+on:
+  push:
+    tags: ["board-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Libraries
+        run: |
+          arduino-cli core update-index --additional-urls "$CORE"
+          arduino-cli core install esp32:esp32@3.3.10 --additional-urls "$CORE"
+          arduino-cli lib install "GFX Library for Arduino@1.7.0" SensorLib@0.5.2 XPowersLib@0.3.3 U8g2@2.36.19
+        env:
+          CORE: https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+      - name: Build
+        run: tools/build.sh
+      # Without the "merged" file: writing that one would erase the save.
+      - name: Publish
+        run: |
+          zip -j TamaPoke-board.zip out/TamaPoke.ino.bin out/TamaPoke.ino.bootloader.bin out/TamaPoke.ino.partitions.bin out/sprites.bin
+          gh release create "$GITHUB_REF_NAME" --title "TamaPoke for the board ($GITHUB_REF_NAME)" --notes-file .github/release-notice.md --generate-notes TamaPoke-board.zip
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -177,6 +177,18 @@ void handleTouch() {
 // vertical swipe: opens/closes the pet's info card
 void openClock();  // prototype
 
+// The sound button of the settings: loud, medium, quiet, off.
+void cycleSound() {
+  if (!audioEnabled()) {
+    audioSetVolume(0);
+    audioSetEnabled(true);
+  } else if (audioVolume() + 1 < VOL_LEVELS) {
+    audioSetVolume(audioVolume() + 1);
+  } else {
+    audioSetEnabled(false);
+  }
+}
+
 int galleryPages() {
   int n = galleryBox ? pet.boxCount() : DEX_COUNT;
   return n ? (n + 15) / 16 : 1;

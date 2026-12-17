@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the desktop game into out/desktop/: one file for Windows and one for Linux.
 #   nix-shell desktop/shell.nix --run desktop/build.sh
+# VERSION is what the settings screen shows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/out/desktop"
@@ -35,13 +36,13 @@ protocol fractional-scale-v1 "$WAYLAND_PROTOCOLS/staging/fractional-scale/fracti
 protocol xdg-shell "$WAYLAND_PROTOCOLS/stable/xdg-shell/xdg-shell.xml"  # wlr-layer-shell refers to it
 
 # ---------- the programs ----------
-ours=("$gen/game.cpp" desktop/{desktop,strip,host}.cpp
+ours=("$gen/game.cpp" desktop/{desktop,walker,host}.cpp
   {pet,pmdmon,sdmon,i18n,clockzone,screenlock,bootbutton,trainingtouch,trainingcapture}.cpp)
 theirs=("$MINIZ/miniz_tinfl.c" "$gen/fonts.c" "$GFX"/src/{Arduino_GFX,Arduino_G,Arduino_DataBus}.cpp
   "$GFX/src/canvas/Arduino_Canvas.cpp")
 include=(-I desktop/host -I desktop -I . -I "$gen" -isystem "$MINIZ" -isystem "$GFX/src")
 flags=(-O2 -ffunction-sections -fdata-sections -DARDUINO=10800 -DUNUSED\(x\)=\(void\)\(x\)
-  -D_POSIX_THREAD_SAFE_FUNCTIONS)
+  -D_POSIX_THREAD_SAFE_FUNCTIONS "-DDESKTOP_VERSION=\"${VERSION:-dev}\"")
 read -ra wayland <<<"$WAYLAND_FLAGS"
 read -ra mcf <<<"$MCF_FLAGS"
 

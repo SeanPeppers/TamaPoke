@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Join the .ino files into one C++ file, as the Arduino builder does: gather.py <output file>.
 
-TamaPoke.ino goes first, then the rest in order, then desktop/game.ino. Functions may be used
+TamaPoke.ino goes first, then the rest in order, then desktop/*.ino. The board's own settings
+screen (clock.ino) stays out: desktop/settings.ino has the same functions. Functions may be used
 before they are defined in .ino files, so a declaration of each one goes before the first.
 """
 
@@ -11,7 +12,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 main = root / "TamaPoke.ino"
-files = [main, *sorted(f for f in root.glob("*.ino") if f != main), root / "desktop" / "game.ino"]
+files = [main, *sorted(f for f in root.glob("*.ino") if f not in (main, root / "clock.ino"))]
+files += [root / "desktop" / "settings.ino", root / "desktop" / "game.ino"]
 FUNCTION = re.compile(
     r"^((?:static )?(?:inline )?(?:const )?[A-Za-z_][\w:<>]*[ *&]+[*&]?)(\w+)\(([^;{}]*)\) \{", re.M
 )
