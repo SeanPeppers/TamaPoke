@@ -120,7 +120,7 @@ uint16_t drawHabitat(uint8_t biome, bool night) {
       if (v < sceneArt.colours) dst[x] = pal[v];
     }
   }
-  uint8_t last = sceneArt.row(sceneArt.h - 1)[3];
+  uint8_t last = sceneArt.row(sceneArt.h - 1)[0];
   return last < sceneArt.colours ? pal[last] : 0;
 }
 
@@ -177,7 +177,7 @@ void drawWeather(uint8_t biome, uint32_t now, bool night, int bottom) {
     if (se != SEASON_SPRING && se != SEASON_AUTUMN) return;
     for (int i = 0; i < 9; i++) {
       int y = (i * 71 + now / 28) % bottom;
-      int x = (i * 57 + now / 50 + (int)(14 * sinf(y * 0.05f + i))) % LCD_WIDTH;
+      int x = (int)((i * 57 + now / 50 + (int)(14 + 14 * sinf(y * 0.05f + i))) % LCD_WIDTH);
       uint16_t c = se == SEASON_SPRING ? C565(0xff, 0xb8, 0xd0)
                    : i % 2             ? C565(0xd8, 0x6a, 0x2a)
                                        : C565(0xe0, 0xa0, 0x30);

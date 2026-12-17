@@ -237,7 +237,9 @@ static bool ntpFetch(const String &ssid, const String &pass, uint32_t *epochOut)
 
   uint32_t epoch = sNtpEpoch;
   sntpStop();  // freeze the clock; do not let a later SNTP tick overwrite it
+  uint32_t weatherStart = millis();
   fetchWeather();
+  epoch += (millis() - weatherStart) / 1000;  // the weather can take seconds: keep the time right
   wifiOff();
   if (!rtcEpochIsPlausible(epoch)) {
     ntpFail("time outside the plausible window");

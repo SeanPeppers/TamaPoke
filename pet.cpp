@@ -112,6 +112,7 @@ void Pet::update(uint32_t nowMs) {
   // end of ceremony: the creature goes to the box (or runs away) and a new egg remains
   if (ceremony != CER_NONE && !timeLeft(ceremonyUntil)) {
     if (ceremony != CER_RUNAWAY && !boxCurrent()) {
+      if (ceremony == CER_FAREWELL) saidBye = false;
       ceremony = CER_NONE;  // could not store it: keep it
       return;
     }

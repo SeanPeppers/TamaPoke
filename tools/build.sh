@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Build the firmware and the sprite image into out/ (or the folder given).
-#   tools/build.sh [folder]
+# Build the firmware and the sprite image into out/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-out="$(realpath -m "${1:-out}")"
+out="$PWD/out"
 mkdir -p "$out"
 
 arduino-cli compile --warnings=all \
@@ -11,7 +10,10 @@ arduino-cli compile --warnings=all \
   --output-dir "$out" .
 
 # The sprites take 139 MB raw, so they go compressed into the LittleFS partition.
-mklittlefs="$(compgen -G "$HOME/.arduino15/packages/esp32/tools/mklittlefs/*/mklittlefs" | head -n1)"
+mklittlefs="$(compgen -G "$HOME/.arduino15/packages/esp32/tools/mklittlefs/*/mklittlefs" | head -n1)" || {
+  echo "mklittlefs not found: install the esp32 core first (see README.md)" >&2
+  exit 1
+}
 size="$(awk -F, '$1 == "storage" { gsub(/ /, ""); print $5 }' partitions.csv)"
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT

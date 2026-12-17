@@ -29,6 +29,8 @@ def main():
     password = getpass.getpass("Password (hidden): ")
     if not ssid:
         sys.exit("No name given, nothing changed.")
+    if ssid != ssid.strip() or password != password.strip():
+        sys.exit("The board cannot store a name or password that starts or ends with a space.")
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY)
     try:
         tty.setraw(fd)
