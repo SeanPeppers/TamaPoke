@@ -4,8 +4,8 @@
 
 Lang gLang = LANG_DEFAULT;
 
-// Tabla de cadenas [idioma][id]. Sin acentos ni enes: la fuente bitmap del
-// firmware no los tiene (por eso el espanol ya iba "Esta", "bano", etc.).
+// String table [language][id]. No accents or enyes: the firmware bitmap font
+// lacks them (hence Spanish already used "Esta", "bano", etc.).
 static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
   // ---------------- ES ----------------
   {
@@ -13,7 +13,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Est\240 agotado...", "Est\240 triste...", "Est\240 rellenito...", "Es SHINY!!", "Est\240 feliz",
     "GRACIAS! Hasta siempre", "Se ha escapado...", "Adi\242s! Se despide...",
     "HUEVO", "Huevo legendario!?", "Huevo raro!", "Toca el huevo...", "Se mueve!", "Est\240 a punto!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Nv.%u",
     "Soltar a %s?", "SI", "NO",
     "%u GOLPES", "FUERZA +%u", "NUEVO RECORD!", "RECORD: %u", "APORREA RAPIDO!",
@@ -43,7 +43,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Worn out...", "Feeling sad...", "A bit chubby...", "It's SHINY!!", "It's happy",
     "THANKS! Farewell", "It ran away...", "Bye! Waving goodbye...",
     "EGG", "Legendary egg!?", "Rare egg!", "Tap the egg...", "It moves!", "Almost there!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Lv.%u",
     "Release %s?", "YES", "NO",
     "%u HITS", "STR +%u", "NEW RECORD!", "BEST: %u", "HIT FAST!",
@@ -73,7 +73,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "\220puis\202...", "Triste...", "Un peu rond...", "C'est SHINY!!", "Il est content",
     "MERCI! Adieu", "Il s'est enfui...", "Au revoir!",
     "OEUF", "Oeuf l\202gendaire!?", "Oeuf rare!", "Touche l'oeuf...", "Il bouge!", "Presque l\205!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Niv.%u",
     "Rel\203cher %s?", "OUI", "NON",
     "%u COUPS", "FORCE +%u", "NOUVEAU RECORD!", "RECORD: %u", "FRAPPE VITE!",
@@ -98,17 +98,17 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Tenir: sortir",
   },
   // ---------------- DE ----------------
-  // El aleman si lleva dieresis: la fuente 5x7 del firmware es una tabla CP437
-  // completa (256 glifos), asi que basta con el byte suelto de cada caracter.
-  // Van en octal para no depender de la codificacion del fichero fuente:
-  //   \204 a   \224 o   \201 u   \216 A   \231 O   \232 U   \341 ss
-  // Un byte por caracter: strlen() sigue midiendo bien y el centrado no cambia.
+  // German does use umlauts: the firmware 5x7 font is a full CP437 table (256
+  // glyphs), so the raw byte of each character is enough. They are written in
+  // octal so as not to depend on the source file encoding:
+  // \204 a   \224 o   \201 u   \216 A   \231 O   \232 U   \341 ss
+  // One byte per character: strlen() still measures correctly and centering is unchanged.
   {
     "Entwickelt sich!", "Mampf mampf!", "Gef\204llt ihm!", "Hat Hunger!", "Braucht ein Bad!",
     "Ersch\224pft...", "Traurig...", "Etwas rundlich...", "Es ist SHINY!!", "Es ist froh",
     "DANKE! Leb wohl", "Es ist weg...", "Tsch\201ss! Winkt",
     "EI", "Legend\204res Ei!?", "Seltenes Ei!", "Ber\201hre das Ei...", "Es bewegt sich!", "Fast so weit!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Lv.%u",
     "%s freilassen?", "JA", "NEIN",
     "%u TREFFER", "KRAFT +%u", "NEUER REKORD!", "REKORD: %u", "SCHNELL HAUEN!",
@@ -138,7 +138,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Esausto...", "Triste...", "Un po' cicciotto...", "E' SHINY!!", "E' felice",
     "GRAZIE! Addio", "E' scappato...", "Ciao! Saluta",
     "UOVO", "Uovo leggendario!?", "Uovo raro!", "Tocca l'uovo...", "Si muove!", "Ci siamo quasi!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Lv.%u",
     "Liberare %s?", "SI", "NO",
     "%u COLPI", "FORZA +%u", "NUOVO RECORD!", "RECORD: %u", "COLPISCI VELOCE!",
@@ -168,7 +168,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Exausto...", "Triste...", "Um pouco gordinho...", "\220 SHINY!!", "Est\240 feliz",
     "OBRIGADO! Adeus", "Fugiu...", "Tchau! Acena",
     "OVO", "Ovo lend\240rio!?", "Ovo raro!", "Toque no ovo...", "Mexe-se!", "Quase l\240!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Niv.%u",
     "Soltar %s?", "SIM", "NAO",
     "%u GOLPES", "FOR\200A +%u", "NOVO RECORDE!", "RECORDE: %u", "BATA RAPIDO!",
@@ -200,7 +200,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
 
     "たまご", "でんせつのたまご！？", "めずらしいたまご！", "たまごをタッチ...", "うごいた！", "もうすぐ！",
 
-    "ずかん %u/151",
+    "ずかん %u/493",
 
     "%s%s Lv.%u",
 
@@ -246,17 +246,17 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "長押しで終了",
   },
   // ---------------- KO ----------------
-  // Los especificadores van en el MISMO ORDEN que en la fila inglesa aunque
-  // el coreano natural los colocaria de otra manera (p. ej. S_NEXT_LVL_FMT):
-  // T(id) se rellena con varargs en un orden fijo en cada llamada, asi que
-  // reordenar %u/%s aqui sin tocar el punto de llamada intercambiaria en
-  // silencio que valor cae en que hueco.
+  // The specifiers are in the SAME ORDER as in the English row, even though
+  // natural Korean would place them differently (e.g. S_NEXT_LVL_FMT):
+  // T(id) is filled with varargs in a fixed order at each call, so
+  // reordering %u/%s here without touching the call site would silently swap
+  // which value lands in which slot.
   {
     "진화 중!", "냠냠!", "마음에 들어해요!", "배고파요!", "목욕이 필요해요!",
     "지쳤어요...", "슬퍼해요...", "조금 통통해요...", "이로치예요!!", "행복해요",
     "고마워요! 안녕", "가출했어요...", "잘 가! 손을 흔들며...",
     "알", "전설의 알!?", "희귀한 알!", "알을 톡톡...", "움직여요!", "거의 다 됐어요!",
-    "도감 %u/151",
+    "도감 %u/493",
     "%s%s Lv.%u",
     "%s 놓아줄까요?", "예", "아니오",
     "%u회 명중", "힘 +%u", "신기록!", "최고: %u", "빠르게!",
@@ -286,7 +286,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Uitgeput...", "Hij is verdrietig...", "Een beetje mollig...", "Hij is SHINY!!", "Hij is blij",
     "BEDANKT! Vaarwel", "Hij is weggelopen...", "Dag! Zwaait gedag...",
     "EI", "Legendarisch ei!?", "Zeldzaam ei!", "Tik op het ei...", "Het beweegt!", "Bijna zover!",
-    "POKEDEX %u/151",
+    "POKEDEX %u/493",
     "%s%s Lv.%u",
     "%s vrijlaten?", "JA", "NEE",
     "%u TREFFERS", "KRACHT +%u", "NIEUW RECORD!", "RECORD: %u", "SLA SNEL!",
@@ -312,7 +312,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
   },
 };
 
-// Nombres de medalla en sus tres longitudes [idioma][medalla].
+// Medal names in their three lengths [language][medal].
 static const char *const MED_NAME[LANG_COUNT][MED_COUNT] = {
   { "Nv.10", "Nv.25", "Nv.50", "BAYA", "RACHA 7", "VINCULO", "FORMA TOPE", "EN FORMA" },
   { "Lv.10", "Lv.25", "Lv.50", "BERRY", "7 STREAK", "BOND", "TOP FORM", "IN SHAPE" },
@@ -363,7 +363,7 @@ const char *medalDesc(int i)  { return MED_DSC[gLang][i]; }
 
 void loadLang() {
   Preferences p;
-  p.begin("tamapoke", true);  // solo lectura
+  p.begin("tamapoke", true);  // read-only
   uint8_t v = p.getUChar("lang", LANG_DEFAULT);
   p.end();
   gLang = (v < LANG_COUNT) ? (Lang)v : LANG_DEFAULT;

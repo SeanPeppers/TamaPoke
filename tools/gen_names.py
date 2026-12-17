@@ -7,26 +7,27 @@ Solo FR y DE tienen nombres propios en gen 1; ES/IT/PT usan los ingleses, asi
 que aqui se guarda unicamente lo que difiere del ingles. La fuente GFX es
 ASCII, asi que los nombres salen en mayusculas y sin acentos.
 """
+
 import json
 import os
 import subprocess
 import time
 import unicodedata
 
-LANGS = ('fr', 'de')
-LANGS_UTF8 = ('ja-hrkt', 'ko')  # CJK: van tal cual en UTF-8, no en octal ASCII
+LANGS = ("fr", "de")
+LANGS_UTF8 = ("ja-hrkt", "ko")  # CJK: kept as-is in UTF-8, not octal ASCII
 
-# Convencion de genero por idioma: ni la tabla CP437 ni ningun subconjunto
-# unifont de U8g2 traen ♀/♂, asi que cada idioma elige con que los sustituye.
-# El camino latino usa F/M desde siempre. El coreano usa 암/수
-# ("hembra"/"macho"), que se leen como palabra y no como una letra suelta, y
-# van SEPARADOS POR UN ESPACIO: 니드런 암. El espacio va dentro del reemplazo
-# porque lo que se sustituye es solo el simbolo. Las dos silabas estan en
-# KS X 1001, y ya aparecen en la tabla (암나이트, 암스타, 홍수몬). El nombre son
-# cuatro silabas mas un espacio, frente a entradas de cinco como 깨비드릴조, asi
-# que no es el mas ancho de la tabla.
-GENERO = {'ko': (' 암', ' 수')}
-GENERO_DEF = ('F', 'M')
+# Gender convention per language: neither the CP437 table nor any U8g2 unifont
+# subset has the female/male symbols, so each language chooses what replaces them.
+# The Latin path has always used F/M. Korean uses the syllables for "female"/
+# "male", which read as a word and not a lone letter, and are SEPARATED BY A SPACE:
+# Nidoran + space + syllable. The space goes inside the replacement because only the
+# symbol is substituted. Both syllables are in KS X 1001 and already appear in
+# the table (Korean names of Omastar, Starmie, Poliwrath). The name is four
+# syllables plus a space, versus five-syllable entries such as Drilbur-line
+# names, so it is not the widest in the table.
+GENERO = {"ko": (" 암", " 수")}
+GENERO_DEF = ("F", "M")
 
 
 def sin_genero(s, lang=None):
@@ -38,65 +39,66 @@ def sin_genero(s, lang=None):
     el cursor, asi que sin esto los dos Nidoran salen con el mismo nombre.
     """
     hembra, macho = GENERO.get(lang, GENERO_DEF)
-    return s.replace('♀', hembra).replace('♂', macho)
+    return s.replace("♀", hembra).replace("♂", macho)
 
 
 def ascii_up(s):
     """'Salamèche' -> 'SALAMECHE'; conserva los simbolos de genero como f/m."""
     s = sin_genero(s)
-    s = unicodedata.normalize('NFD', s)
-    s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
     return s.upper()
 
 
 def fetch(num):
-    url = f'https://pokeapi.co/api/v2/pokemon-species/{num}/'
+    url = f"https://pokeapi.co/api/v2/pokemon-species/{num}/"
     for intento in range(4):
-        r = subprocess.run(['curl', '-s', '--max-time', '25', '-A', 'Mozilla/5.0', url],
-                           capture_output=True, text=True)
-        if r.returncode == 0 and r.stdout.strip().startswith('{'):
+        r = subprocess.run(
+            ["curl", "-s", "--max-time", "25", "-A", "Mozilla/5.0", url], capture_output=True, text=True
+        )
+        if r.returncode == 0 and r.stdout.strip().startswith("{"):
             return json.loads(r.stdout)
         time.sleep(1 + intento)
-    raise SystemExit(f'no se pudo bajar la especie {num}')
+    raise SystemExit(f"no se pudo bajar la especie {num}")
 
 
 def main():
     out = {}
     for num in range(1, 152):
         d = fetch(num)
-        names = {n['language']['name']: n['name'] for n in d['names']}
-        en = ascii_up(names['en'])
+        names = {n["language"]["name"]: n["name"] for n in d["names"]}
+        en = ascii_up(names["en"])
         dif = {}
         for lg in LANGS:
-            v = ascii_up(names.get(lg, names['en']))
+            v = ascii_up(names.get(lg, names["en"]))
             if v != en:
                 dif[lg] = v
         for lg in LANGS_UTF8:
             v = names.get(lg)
             if v:
-                # 'ja-hrkt' -> 'ja'; el UTF-8 se respeta salvo ♀/♂, que la
-                # fuente no tiene (ver sin_genero)
-                corto = lg.split('-')[0]
+                # 'ja-hrkt' -> 'ja'; UTF-8 is kept except the female/male symbols, which the
+                # font lacks (see sin_genero)
+                corto = lg.split("-")[0]
                 dif[corto] = sin_genero(v, corto)
         if dif:
             out[num] = dif
         if num % 25 == 0:
-            print(f'  {num}/151...')
+            print(f"  {num}/151...")
         time.sleep(0.05)
 
-    path = os.path.join(os.path.dirname(__file__), 'dex_names.py')
-    with open(path, 'w', encoding='utf-8') as f:
-        f.write('# -*- coding: utf-8 -*-\n')
-        f.write('"""GENERADO por tools/gen_names.py desde PokeAPI - no editar a mano.\n\n')
-        f.write('Nombres oficiales por idioma. FR y DE van en mayusculas y sin\n')
-        f.write('acentos (fuente CP437, un byte por caracter); JA y KO van en\n')
+    path = os.path.join(os.path.dirname(__file__), "dex_names.py")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# -*- coding: utf-8 -*-\n")
+        f.write('"""GENERATED by tools/gen_names.py from PokeAPI - do not edit.\n\n')
+        f.write("Nombres oficiales por idioma. FR y DE van en mayusculas y sin\n")
+        f.write("acentos (fuente CP437, un byte por caracter); JA y KO van en\n")
         f.write('UTF-8 tal cual, porque se pintan con una fuente U8g2.\n"""\n\n')
-        f.write('LOCAL_NAMES = {\n')
+        f.write("LOCAL_NAMES = {\n")
         for num in sorted(out):
-            f.write(f'    {num}: {out[num]!r},\n')
-        f.write('}\n')
-    print(f'guardado {os.path.normpath(path)}: {len(out)} especies con nombre propio')
+            f.write(f"    {num}: {out[num]!r},\n")
+        f.write("}\n")
+    print(f"wrote {os.path.normpath(path)}: {len(out)} species with a name of their own")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

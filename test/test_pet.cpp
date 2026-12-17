@@ -372,7 +372,7 @@ TEST(evolve, forma_final_no_evoluciona) {
   CHECK_EQ(p.speciesId, (int16_t)6);
 }
 
-TEST(evolve, eevee_se_ramifica_en_134_136) {
+TEST(evolve, eevee_se_ramifica) {
   for (int seed = 1; seed <= 12; seed++) {
     randomSeed(seed);
     Pet p;
@@ -380,7 +380,7 @@ TEST(evolve, eevee_se_ramifica_en_134_136) {
     p.ageMinutes = 40 * 60;
     CHECK(p.canEvolveNow());
     p.evolve();
-    CHECK_RANGE(p.speciesId, (int16_t)134, (int16_t)136);
+    CHECK_EQ((int)DEX_TBL[p.speciesId].evolvesFrom, DEX_EEVEE);
     CHECK(p.isRegistered(p.speciesId));
   }
 }
@@ -543,16 +543,16 @@ TEST(mood, refleja_el_estado) {
 }
 
 // ---------------------------------------------------------------- pokedex
-TEST(dexreg, bitmap_cubre_1_a_151) {
+TEST(dexreg, bitmap_cubre_todas_las_especies) {
   Pet p;
   makePet(p, 4);
   memset(p.dexReg, 0, sizeof(p.dexReg));
   CHECK_EQ(p.registeredCount(), (uint16_t)0);
-  for (int16_t d = 1; d <= 151; d++) {
+  for (int16_t d = 1; d <= DEX_COUNT; d++) {
     p.dexReg[(d - 1) >> 3] |= (uint8_t)(1 << ((d - 1) & 7));
     CHECK(p.isRegistered(d));
   }
-  CHECK_EQ(p.registeredCount(), (uint16_t)151);
+  CHECK_EQ(p.registeredCount(), (uint16_t)DEX_COUNT);
 }
 
 TEST(dexreg, fuera_de_rango_no_esta_registrado) {
@@ -561,9 +561,9 @@ TEST(dexreg, fuera_de_rango_no_esta_registrado) {
   memset(p.dexReg, 0xFF, sizeof(p.dexReg));
   CHECK(!p.isRegistered(0));
   CHECK(!p.isRegistered(-1));
-  CHECK(!p.isRegistered(152));
+  CHECK(!p.isRegistered(DEX_COUNT + 1));
   CHECK(!p.isRegistered(32767));
-  CHECK_EQ(p.registeredCount(), (uint16_t)151);
+  CHECK_EQ(p.registeredCount(), (uint16_t)DEX_COUNT);
 }
 
 TEST(dexreg, linea_incompleta_se_detecta) {
@@ -575,12 +575,15 @@ TEST(dexreg, linea_incompleta_se_detecta) {
   CHECK_MSG(!p.lineHasUnregistered(1), "linea 1-2-3 completa");
 }
 
-TEST(dexreg, la_rama_de_eevee_cuenta_las_tres) {
+TEST(dexreg, la_rama_de_eevee_cuenta_todas) {
   Pet p;
   makePet(p, DEX_EEVEE);
   CHECK(p.lineHasUnregistered(DEX_EEVEE));
-  for (int16_t d = 134; d <= 136; d++)
+  static const int16_t BRANCHES[] = { 134, 135, 136, 196, 197, 470, 471 };
+  for (int16_t d : BRANCHES) {
+    CHECK(p.lineHasUnregistered(DEX_EEVEE));
     p.dexReg[(d - 1) >> 3] |= (uint8_t)(1 << ((d - 1) & 7));
+  }
   CHECK(!p.lineHasUnregistered(DEX_EEVEE));
 }
 
@@ -590,7 +593,7 @@ TEST(egg, el_sorteo_siempre_da_una_especie_valida) {
   for (int i = 0; i < 400; i++) {
     randomSeed(i * 7919 + 1);
     int16_t d = p.pickEggSpecies();
-    CHECK_RANGE(d, (int16_t)1, (int16_t)151);
+    CHECK_RANGE(d, (int16_t)1, (int16_t)DEX_COUNT);
     CHECK_MSG(DEX_TBL[d].rarity != R_EVO, "de un huevo nunca sale una forma evolucionada");
   }
 }
@@ -903,7 +906,7 @@ TEST(offline, el_huevo_eclosiona_en_tu_ausencia) {
   p.setClock(1000u * 86400);
   p.syncClock(1000u * 86400 + 600);  // 10 minutos
   CHECK(!p.isEgg());
-  CHECK_RANGE(p.speciesId, (int16_t)1, (int16_t)151);
+  CHECK_RANGE(p.speciesId, (int16_t)1, (int16_t)DEX_COUNT);
 }
 
 TEST(offline, durmiendo_se_descansa_tambien_apagado) {

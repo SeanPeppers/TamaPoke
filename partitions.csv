@@ -1,0 +1,10 @@
+# TamaPoke custom 32 MB map for the Waveshare ESP32-S3-Touch-AMOLED-1.75C.
+# 128 KB of settings (the box keeps up to 300 Pokemon there), one application and
+# 8 MB of LittleFS for the compressed sprites of all 493 plus shinies.
+# 0xB00000 to 0x1FF0000 (20.9 MB) is free.
+#
+# Name,     Type, SubType,  Offset,   Size,     Flags
+nvs,        data, nvs,      0x10000,  0x20000,
+app0,       app,  factory,  0x30000,  0x2D0000,
+storage,    data, littlefs, 0x300000, 0x800000,
+coredump,   data, coredump, 0x1FF0000,0x10000,

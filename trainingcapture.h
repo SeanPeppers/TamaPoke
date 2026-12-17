@@ -1,7 +1,6 @@
 #pragma once
-#include "board.h"
+#include "pin_config.h"
 #include "trainingtouch.h"
-#if BOARD_AMOLED_175C
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -29,9 +28,13 @@ class TrainingCapture {
   using Reader = TrainingReport (*)();
   bool begin(Reader reader);
   void reset(bool requireRelease = false);
-  void poll();                       // loop, or worker during drawing; never both
+  void poll();  // loop, or worker during drawing; never both
   bool next(TrainingEvent &event);
-  void setTracing(bool enabled) { tracing_ = enabled; traceRead_ = traceWrite_ = traceCount_ = 0; traceDropped_ = 0; }
+  void setTracing(bool enabled) {
+    tracing_ = enabled;
+    traceRead_ = traceWrite_ = traceCount_ = 0;
+    traceDropped_ = 0;
+  }
   bool tracing() const { return tracing_; }
   bool nextTrace(TrainingTrace &trace);
   uint32_t traceDropped() const { return traceDropped_; }
@@ -44,13 +47,17 @@ class TrainingCapture {
     explicit Frame(TrainingCapture &c, bool enabled = true) : capture_(c), enabled_(enabled) {
       if (enabled_) capture_.startDraw();
     }
-    ~Frame() { if (enabled_) capture_.endDraw(); }
+    ~Frame() {
+      if (enabled_) capture_.endDraw();
+    }
     Frame(const Frame &) = delete;
     Frame &operator=(const Frame &) = delete;
+
    private:
     TrainingCapture &capture_;
     bool enabled_;
   };
+
  private:
   static void worker(void *arg);
   void startDraw();
@@ -69,4 +76,3 @@ class TrainingCapture {
   uint8_t traceRead_ = 0, traceWrite_ = 0, traceCount_ = 0;
   uint32_t traceDropped_ = 0;
 };
-#endif

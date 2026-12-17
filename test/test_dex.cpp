@@ -62,7 +62,7 @@ TEST(dex, ningun_nombre_desborda_la_cabecera) {
 
 TEST(dex, las_evoluciones_apuntan_a_entradas_validas) {
   for (int d = 1; d <= N; d++) {
-    uint8_t to = DEX_TBL[d].evolvesTo;
+    int to = DEX_TBL[d].evolvesTo;
     CHECK_MSG(to <= N, std::string("evolvesTo fuera de rango en ") + DEX_TBL[d].name);
     CHECK_MSG(to != d, std::string("se evoluciona a si mismo: ") + DEX_TBL[d].name);
   }
@@ -108,18 +108,11 @@ TEST(dex, los_niveles_de_evolucion_suben_a_lo_largo_de_la_cadena) {
 TEST(dex, toda_especie_es_alcanzable) {
   bool reach[DEX_COUNT + 1] = { false };
   for (int d = 1; d <= N; d++) {
-    if (DEX_TBL[d].rarity == R_EVO) continue;  // no sale de huevo
-    int cur = d, guard = 0;
-    while (cur >= 1 && cur <= N && guard++ < 6) {
-      reach[cur] = true;
-      if (cur == DEX_EEVEE) {  // rama especial del codigo del juego
-        reach[134] = reach[135] = reach[136] = true;
-        break;
-      }
-      if (DEX_TBL[cur].evolvesTo == 0) break;
-      cur = DEX_TBL[cur].evolvesTo;
-    }
+    if (DEX_TBL[d].rarity != R_EVO) reach[d] = true;  // sale de huevo
   }
+  for (int pass = 0; pass < 3; pass++)
+    for (int d = 1; d <= N; d++)
+      if (DEX_TBL[d].evolvesFrom && reach[DEX_TBL[d].evolvesFrom]) reach[d] = true;
   for (int d = 1; d <= N; d++)
     CHECK_MSG(reach[d], std::string("inalcanzable: ") + DEX_TBL[d].name);
 }
@@ -146,7 +139,7 @@ TEST(dex, las_stats_base_son_plausibles) {
     const DexEntry &e = DEX_TBL[d];
     CHECK_MSG(e.bHp > 0 && e.bAtk > 0 && e.bDef > 0 && e.bSpe > 0,
               std::string("stat base a cero en ") + e.name);
-    CHECK_MSG(e.biome <= 5, std::string("bioma desconocido en ") + e.name);
+    CHECK_MSG(e.biome <= 8, std::string("bioma desconocido en ") + e.name);
     CHECK_MSG(e.rarity <= R_LEGENDARIO, std::string("rareza desconocida en ") + e.name);
   }
 }
@@ -164,7 +157,7 @@ TEST(dex, los_iniciales_clasicos_son_validos) {
   CHECK_EQ((int)(sizeof(CLASSIC_DEX) / sizeof(CLASSIC_DEX[0])), NUM_CLASSIC_DEX);
   for (int i = 0; i < NUM_CLASSIC_DEX; i++) {
     int16_t d = CLASSIC_DEX[i];
-    CHECK_RANGE(d, (int16_t)1, (int16_t)151);
+    CHECK_RANGE(d, (int16_t)1, (int16_t)DEX_COUNT);
     CHECK_MSG(DEX_TBL[d].rarity != R_EVO, "un inicial no puede ser una forma evolucionada");
   }
 }
@@ -176,15 +169,18 @@ TEST(dex, hay_al_menos_una_especie_de_cada_rareza) {
     CHECK_MSG(count[r] > 0, "hay una rareza sin especies: el sorteo del huevo se quedaria sin candidatos");
 }
 
-// pickEggSpecies mete los candidatos de un tier en un array de 80: si algun
-// tier tuviera mas, se sortearia solo entre los 80 primeros
-TEST(dex, ningun_tier_desborda_el_array_de_candidatos) {
-  for (int r = R_COMUN; r <= R_LEGENDARIO; r++) {
-    int n = 0;
-    for (int d = 1; d <= N; d++)
-      if (DEX_TBL[d].rarity == r) n++;
-    CHECK_MSG(n <= 80, "mas de 80 candidatos en un tier: pickEggSpecies los recorta");
-  }
+// hay tiers con mas de 80 especies: el sorteo tiene que llegar a todas, no solo
+// a las primeras de la tabla
+TEST(dex, el_sorteo_del_huevo_alcanza_todo_el_tier_comun) {
+  mockNvsReset();
+  Pet p;
+  p.begin();
+  memset(p.dexReg, 0xFF, sizeof(p.dexReg));
+  std::set<int> drawn;
+  for (int i = 0; i < 20000; i++) drawn.insert(p.pickEggSpecies());
+  for (int d = 1; d <= N; d++)
+    if (DEX_TBL[d].rarity == R_COMUN)
+      CHECK_MSG(drawn.count(d), std::string("nunca sale de un huevo: ") + DEX_TBL[d].name);
 }
 
 TEST(dex, dexName_cae_al_nombre_base_si_no_hay_traduccion) {
@@ -208,7 +204,7 @@ TEST(dex, dexName_fuera_de_rango_no_revienta) {
     gLang = (Lang)lang;
     CHECK_STREQ(dexName(0), DEX_TBL[0].name);
     CHECK_STREQ(dexName(-1), DEX_TBL[0].name);
-    CHECK_STREQ(dexName(152), DEX_TBL[0].name);
+    CHECK_STREQ(dexName(DEX_COUNT + 1), DEX_TBL[0].name);
     CHECK_STREQ(dexName(30000), DEX_TBL[0].name);
   }
   gLang = LANG_DEFAULT;

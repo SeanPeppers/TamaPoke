@@ -1,0 +1,12 @@
+BasedOnStyle: Google
+ColumnLimit: 110
+SortIncludes: Never
+DerivePointerAlignment: false
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+SpacesBeforeTrailingComments: 2
+Cpp11BracedListStyle: true
+ReflowComments: IndentOnly

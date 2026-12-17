@@ -33,16 +33,15 @@ static const char *kAdvName = "TamaPoke";
 //   service        6b1d1e90-4c7a-4f6f-9c3a-2e8b7a11a001
 //   characteristic 6b1d1e90-4c7a-4f6f-9c3a-2e8b7a11a002
 // (little-endian byte order, as NimBLE wants it)
-static const ble_uuid128_t kTimeSvcUuid = BLE_UUID128_INIT(
-    0x01, 0xa0, 0x11, 0x7a, 0x8b, 0x2e, 0x3a, 0x9c, 0x6f, 0x4f, 0x7a, 0x4c, 0x90, 0x1e, 0x1d, 0x6b);
-static const ble_uuid128_t kTimeChrUuid = BLE_UUID128_INIT(
-    0x02, 0xa0, 0x11, 0x7a, 0x8b, 0x2e, 0x3a, 0x9c, 0x6f, 0x4f, 0x7a, 0x4c, 0x90, 0x1e, 0x1d, 0x6b);
+static const ble_uuid128_t kTimeSvcUuid = BLE_UUID128_INIT(0x01, 0xa0, 0x11, 0x7a, 0x8b, 0x2e, 0x3a, 0x9c,
+                                                           0x6f, 0x4f, 0x7a, 0x4c, 0x90, 0x1e, 0x1d, 0x6b);
+static const ble_uuid128_t kTimeChrUuid = BLE_UUID128_INIT(0x02, 0xa0, 0x11, 0x7a, 0x8b, 0x2e, 0x3a, 0x9c,
+                                                           0x6f, 0x4f, 0x7a, 0x4c, 0x90, 0x1e, 0x1d, 0x6b);
 
 // ANCS 128-bit UUID, little-endian in the AD payload
 // 7905F431-B5CE-4E99-A40F-4B1E122D00D0
-static const uint8_t kAncsSolicit[] = {
-    0x11, 0x15, 0xD0, 0x00, 0x2D, 0x12, 0x1E, 0x4B, 0x0F, 0xA4,
-    0x99, 0x4E, 0xCE, 0xB5, 0x31, 0xF4, 0x05, 0x79};
+static const uint8_t kAncsSolicit[] = {0x11, 0x15, 0xD0, 0x00, 0x2D, 0x12, 0x1E, 0x4B, 0x0F,
+                                       0xA4, 0x99, 0x4E, 0xCE, 0xB5, 0x31, 0xF4, 0x05, 0x79};
 
 // 16-bit service solicitation for Current Time Service 0x1805
 static const uint8_t kCtsSolicit[] = {0x03, 0x14, 0x05, 0x18};
@@ -108,9 +107,7 @@ static void refreshBondCount() {
 
 // Internal heap, the same number HEALTH prints (NimBLE allocates from internal RAM).
 static uint32_t heapFree() { return (uint32_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL); }
-static uint32_t heapLargest() {
-  return (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-}
+static uint32_t heapLargest() { return (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL); }
 
 static void heapLog(const char *what) {
   Serial.printf("BLE heap: %s free=%lu largest=%lu min=%lu\n", what, (unsigned long)heapFree(),
@@ -135,8 +132,8 @@ static bool queueEpoch(uint32_t e, const char *src) {
 static bool parseWrittenTime(const uint8_t *data, size_t len, uint32_t *out) {
   if (!data || len == 0) return false;
   if (len == 4) {
-    *out = (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) |
-           ((uint32_t)data[3] << 24);
+    *out =
+        (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
     return *out != 0;
   }
   // ASCII decimal Unix epoch
@@ -154,13 +151,12 @@ static bool parseWrittenTime(const uint8_t *data, size_t len, uint32_t *out) {
   return *out != 0;
 }
 
-static bool ctsToUtc(const uint8_t *ct, size_t ctLen, const uint8_t *lti, size_t ltiLen,
-                     uint32_t *out) {
+static bool ctsToUtc(const uint8_t *ct, size_t ctLen, const uint8_t *lti, size_t ltiLen, uint32_t *out) {
   if (!ct || ctLen < 7) return false;
   uint16_t year = (uint16_t)ct[0] | ((uint16_t)ct[1] << 8);
   uint8_t mon = ct[2], day = ct[3], h = ct[4], mi = ct[5], sec = ct[6];
-  if (year < 2020 || year > 2100 || mon < 1 || mon > 12 || day < 1 || day > 31 || h > 23 ||
-      mi > 59 || sec > 60) {
+  if (year < 2020 || year > 2100 || mon < 1 || mon > 12 || day < 1 || day > 31 || h > 23 || mi > 59 ||
+      sec > 60) {
     return false;
   }
   int64_t local = (int64_t)rtcCivilToEpoch((int)year, (int)mon, (int)day, (int)h, (int)mi, (int)sec);
@@ -184,8 +180,8 @@ static bool ctsToUtc(const uint8_t *ct, size_t ctLen, const uint8_t *lti, size_t
   uint32_t utc = clockCtsUtc((uint32_t)local, tz15, dst15);
   if (!utc) return false;
   *out = utc;
-  Serial.printf("BLE CTS local=%04u-%02u-%02u %02u:%02u:%02u tz15=%d dst15=%d utc=%lu%s\n",
-                year, mon, day, h, mi, sec, haveTz ? tz15 : 0, dst15, (unsigned long)*out,
+  Serial.printf("BLE CTS local=%04u-%02u-%02u %02u:%02u:%02u tz15=%d dst15=%d utc=%lu%s\n", year, mon, day, h,
+                mi, sec, haveTz ? tz15 : 0, dst15, (unsigned long)*out,
                 haveTz ? "" : " (no LTI, treating as UTC)");
   return true;
 }
@@ -351,8 +347,9 @@ class SrvCb : public BLEServerCallbacks {
       if (!BLESecurity::startSecurity(desc->conn_handle, &rc)) {
         Serial.printf("BLE time: startSecurity rc=%d (will retry)\n", rc);
       } else {
-        Serial.println(sPairMode ? "BLE time: Just Works pairing — confirm Pair on the iPhone if asked. No passkey."
-                                 : "BLE time: sync window: only an already-bonded phone is served");
+        Serial.println(sPairMode
+                           ? "BLE time: Just Works pairing — confirm Pair on the iPhone if asked. No passkey."
+                           : "BLE time: sync window: only an already-bonded phone is served");
       }
     }
   }
@@ -371,8 +368,7 @@ class SecCb : public BLESecurityCallbacks {
     return 0;
   }
   void onPassKeyNotify(uint32_t passkey) override {
-    Serial.printf("BLE time: passkey=%06lu (enter this on the phone if asked)\n",
-                  (unsigned long)passkey);
+    Serial.printf("BLE time: passkey=%06lu (enter this on the phone if asked)\n", (unsigned long)passkey);
   }
   bool onSecurityRequest() override { return true; }
   void onAuthenticationComplete(ble_gap_conn_desc *desc) override {
@@ -519,9 +515,7 @@ static void setupSecurity() {
 
 // New bonds only while the owner opened a pairing window; every other window
 // serves already-bonded phones only. Set per session, before advertising.
-static void applyBondingPolicy(bool pairMode) {
-  ble_hs_cfg.sm_bonding = btBondingAllowed(pairMode) ? 1 : 0;
-}
+static void applyBondingPolicy(bool pairMode) { ble_hs_cfg.sm_bonding = btBondingAllowed(pairMode) ? 1 : 0; }
 
 static void teardown();
 
@@ -570,8 +564,11 @@ static void runSession(uint32_t advertiseMs, bool pairMode) {
   applyBondingPolicy(pairMode);
   startAdvertising();
   if (pairMode) {
-    Serial.println("BLE time: first pairing window. On iPhone: Settings > Bluetooth, tap TamaPoke, then Pair.");
-    Serial.println("BLE time: if it does not appear there, use nRF Connect or LightBlue, connect, and write the Unix UTC epoch (ASCII or 4-byte LE) to the Time characteristic.");
+    Serial.println(
+        "BLE time: first pairing window. On iPhone: Settings > Bluetooth, tap TamaPoke, then Pair.");
+    Serial.println(
+        "BLE time: if it does not appear there, use nRF Connect or LightBlue, connect, and write the Unix "
+        "UTC epoch (ASCII or 4-byte LE) to the Time characteristic.");
   }
 
   const uint32_t deadline = millis() + advertiseMs;
@@ -650,9 +647,10 @@ static void runHeapTest(int n) {
                   (unsigned long)led.lastBefore, (unsigned long)led.lastAfter, (long)led.lastLost,
                   (unsigned long)heapLargest(), (unsigned long)ESP.getMinFreeHeap());
   }
-  Serial.printf("BLE heap test result: sessions=%d total_lost=%ld first_session_lost=%ld steady_lost_per_session=%ld\n",
-                done, (long)led.totalLost, (long)((int32_t)led.baseFree - (int32_t)led.afterFirst),
-                (long)led.steadyLost());
+  Serial.printf(
+      "BLE heap test result: sessions=%d total_lost=%ld first_session_lost=%ld steady_lost_per_session=%ld\n",
+      done, (long)led.totalLost, (long)((int32_t)led.baseFree - (int32_t)led.afterFirst),
+      (long)led.steadyLost());
 }
 
 static void btTask(void *) {
@@ -738,7 +736,10 @@ bool btTimeHasBond() {
   while (err == ESP_OK && it) {
     nvs_entry_info_t info;
     nvs_entry_info(it, &info);
-    if (strncmp(info.key, "peer_sec", 8) == 0) { found = true; break; }
+    if (strncmp(info.key, "peer_sec", 8) == 0) {
+      found = true;
+      break;
+    }
     err = nvs_entry_next(&it);
   }
   nvs_release_iterator(it);
@@ -788,8 +789,10 @@ bool btSerialCommand(const String &line) {
   }
   if (line == "BT?") {
     const char *st = "off";
-    if (sBusy && sConnected) st = "conn";
-    else if (sBusy) st = "adv";
+    if (sBusy && sConnected)
+      st = "conn";
+    else if (sBusy)
+      st = "adv";
     Serial.printf("bt=%s bonds=%d last=%s peer=%s floor=%lu rtc=%lu\n", st, sBondCount, sLast, sPeer,
                   (unsigned long)rtcCompileFloorEpoch(), (unsigned long)rtcEpoch());
     Serial.println("OK");

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Fuente unica de datos de la Pokedex gen 1 para TamaPoke.
 
 Cada entrada: (num, slug, nombre_pantalla, tipo, evoluciona_a, nivel)
@@ -27,10 +26,12 @@ TYPE_ACCENTS = {
     'roca':      '#93803d',
     'fantasma':  '#6a5a9e',
     'dragon':    '#5a52c4',
+    'siniestro': '#5a4a42',
+    'acero':     '#7a8a9e',
 }
 
 # num, slug, display, tipo, evolucionaA, nivel
-DEX = [
+DEX_GEN1 = [
     (1, 'bulbasaur', 'BULBASAUR', 'planta', 2, 16),
     (2, 'ivysaur', 'IVYSAUR', 'planta', 3, 32),
     (3, 'venusaur', 'VENUSAUR', 'planta', 0, 0),
@@ -163,7 +164,7 @@ DEX = [
     (130, 'gyarados', 'GYARADOS', 'agua', 0, 0),
     (131, 'lapras', 'LAPRAS', 'agua', 0, 0),
     (132, 'ditto', 'DITTO', 'normal', 0, 0),
-    (133, 'eevee', 'EEVEE', 'normal', 134, 30),  # rama al azar en el juego
+    (133, 'eevee', 'EEVEE', 'normal', 134, 30),  # random branch in the game
     (134, 'vaporeon', 'VAPOREON', 'agua', 0, 0),
     (135, 'jolteon', 'JOLTEON', 'electrico', 0, 0),
     (136, 'flareon', 'FLAREON', 'fuego', 0, 0),
@@ -184,12 +185,26 @@ DEX = [
     (151, 'mew', 'MEW', 'psiquico', 0, 0),
 ]
 
-# el primer huevo de la partida siempre es un inicial clasico
-CLASSIC = [1, 4, 7, 25, 133]
+# the first egg of a game is always a classic starter
+CLASSIC = [1, 4, 7, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393]
 
-# rarezas de las formas base (lo que no este aqui y sea base = comun)
-RARE = {58, 77, 83, 88, 95, 106, 107, 108, 111, 113, 114, 115, 122, 123,
+# rarities of the base forms (anything not listed here and base = common)
+RARE_GEN1 = {58, 77, 83, 88, 95, 106, 107, 108, 111, 113, 114, 115, 122, 123,
         124, 125, 126, 127, 128, 131, 132, 137, 138, 140, 142, 143, 147}
-LEGENDARY = {144, 145, 146, 150, 151}
+LEGENDARY_GEN1 = {144, 145, 146, 150, 151}
+
+# Gens 2 to 4 (tools/gen_dex_2_4.py). Some gen 1 final forms evolve further from gen 2 on.
+try:
+    import dex_gens
+except ImportError:  # only while gen_dex_2_4.py creates it
+    DEX = DEX_GEN1
+else:
+    _NEXT = {}
+    for _n, _parent, _lvl in dex_gens.EVOLUTIONS:
+        _NEXT.setdefault(_parent, (_n, _lvl))
+    DEX = [d if d[4] else (*d[:4], *_NEXT.get(d[0], (0, 0))) for d in DEX_GEN1] + dex_gens.DEX
+    PARENT = {n: p for n, p, _ in dex_gens.EVOLUTIONS}
+    RARE = (RARE_GEN1 | set(dex_gens.RARE)) - set(PARENT)  # some gained a baby form
+    LEGENDARY = LEGENDARY_GEN1 | set(dex_gens.LEGENDARY)
 
 SLUGS = {n: s for n, s, *_ in DEX}

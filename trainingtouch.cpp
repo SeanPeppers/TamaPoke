@@ -15,8 +15,7 @@ constexpr bool rapid() {
 }
 constexpr bool oldQuitStrip() {
   T t;
-  return t.update(true, 233, 30, 0) == T::HIT &&
-         t.update(true, 233, 30, 2000) == T::NONE;
+  return t.update(true, 233, 30, 0) == T::HIT && t.update(true, 233, 30, 2000) == T::NONE;
 }
 constexpr bool broadTarget() {
   for (auto y : {80, 160, 240, 320, 370}) {
@@ -42,8 +41,7 @@ constexpr bool hold(uint32_t start = 100) {
   if (t.update(true, 233, 405, start + 999) != T::NONE) return false;
   return t.update(true, 233, 405, start + 1000) == T::EXIT &&
          t.update(true, 233, 405, start + 2000) == T::NONE &&
-         t.update(false, 0, 0, start + 2100) == T::NONE &&
-         t.update(true, 233, 233, start + 2150) == T::HIT;
+         t.update(false, 0, 0, start + 2100) == T::NONE && t.update(true, 233, 233, start + 2150) == T::HIT;
 }
 constexpr bool shortHold() {
   T t;
@@ -52,7 +50,8 @@ constexpr bool shortHold() {
   return t.update(false, 0, 0, 999) == T::NONE && t.exitHeldMs(1000) == 0;
 }
 constexpr bool slideOutAndBack() {
-  T t; t.update(true, 233, 405, 0);
+  T t;
+  t.update(true, 233, 405, 0);
   t.update(true, 233, 370, 25);
   for (uint32_t n = 50; n <= 1500; n += 25)
     if (t.update(true, 233, 405, n) != T::NONE) return false;
@@ -66,15 +65,17 @@ constexpr bool slideIntoExit() {
   return true;
 }
 constexpr bool missingReports() {
-  T t; t.update(true, 233, 405, 0);
+  T t;
+  t.update(true, 233, 405, 0);
   return t.update(true, 233, 405, 1000) == T::NONE && t.exitHeldMs(1000) == 0;
 }
 constexpr bool heldThroughReset() {
-  T t; t.update(true, 233, 405, 0); t.reset(true);
+  T t;
+  t.update(true, 233, 405, 0);
+  t.reset(true);
   for (uint32_t n = 25; n < 2000; n += 25)
     if (t.update(true, 233, 405, n) != T::NONE) return false;
-  return t.update(false, 0, 0, 2000) == T::NONE &&
-         t.update(true, 233, 233, 2050) == T::HIT;
+  return t.update(false, 0, 0, 2000) == T::NONE && t.update(true, 233, 233, 2050) == T::HIT;
 }
 constexpr uint8_t down[] = {0x06, 0x0E, 0x0E, 0x99, 0, 1, 0xAB};
 constexpr uint8_t top[] = {0x06, 0x0E, 0x1B, 0x94, 0, 1, 0xAB};  // raw (233,436) -> UI (233,30)
@@ -96,17 +97,27 @@ static_assert(missingReports(), "missing reports cannot complete an exit hold");
 static_assert(heldThroughReset(), "lock/unlock discards partial exit; require release");
 static_assert(!T::onPanel(0, 0) && !T::onPanel(467, 233) && T::onPanel(233, 0), "round-panel bounds");
 static_assert(T::inExit(153, 384) && T::inExit(312, 431) && !T::inExit(313, 432), "exit bounds match UI");
-static_assert(decodeTrainingReport(down, sizeof(down)).pressed && decodeTrainingReport(down, sizeof(down)).x == 233, "native mirrored touch coordinates");
+static_assert(decodeTrainingReport(down, sizeof(down)).pressed &&
+                  decodeTrainingReport(down, sizeof(down)).x == 233,
+              "native mirrored touch coordinates");
 static_assert(decodeTrainingReport(top, sizeof(top)).y == 30, "top strip mapping, no old-board scaling");
-static_assert(decodeTrainingReport(up, sizeof(up)).valid && !decodeTrainingReport(up, sizeof(up)).pressed, "real release packet");
-static_assert(decodeTrainingReport(stale, sizeof(stale)).valid && !decodeTrainingReport(stale, sizeof(stale)).pressed,
+static_assert(decodeTrainingReport(up, sizeof(up)).valid && !decodeTrainingReport(up, sizeof(up)).pressed,
+              "real release packet");
+static_assert(decodeTrainingReport(stale, sizeof(stale)).valid &&
+                  !decodeTrainingReport(stale, sizeof(stale)).pressed,
               "regression: ACK/empty must rearm like legacy getPoint(), not latch down");
-static_assert(decodeTrainingReport(bad, sizeof(bad)).valid && !decodeTrainingReport(bad, sizeof(bad)).pressed &&
-              !decodeTrainingReport(down, 6).valid, "completed filtered report is empty; short read is error");
-static_assert(decodeTrainingReport(cover, sizeof(cover)).valid && !decodeTrainingReport(cover, sizeof(cover)).pressed &&
-              !decodeTrainingReport(outside, sizeof(outside)).valid, "cover is empty; invalid coordinates cannot score");
-static_assert(trainingBeforeDeadline(10000, 9999) && !trainingBeforeDeadline(10000, 10000) && !trainingBeforeDeadline(10000, 10001), "tap deadline uses capture time");
-static_assert(trainingBeforeDeadline(10, 0xFFFFFFFEu) && !trainingBeforeDeadline(10, 11), "tap deadline survives rollover");
+static_assert(decodeTrainingReport(bad, sizeof(bad)).valid &&
+                  !decodeTrainingReport(bad, sizeof(bad)).pressed && !decodeTrainingReport(down, 6).valid,
+              "completed filtered report is empty; short read is error");
+static_assert(decodeTrainingReport(cover, sizeof(cover)).valid &&
+                  !decodeTrainingReport(cover, sizeof(cover)).pressed &&
+                  !decodeTrainingReport(outside, sizeof(outside)).valid,
+              "cover is empty; invalid coordinates cannot score");
+static_assert(trainingBeforeDeadline(10000, 9999) && !trainingBeforeDeadline(10000, 10000) &&
+                  !trainingBeforeDeadline(10000, 10001),
+              "tap deadline uses capture time");
+static_assert(trainingBeforeDeadline(10, 0xFFFFFFFEu) && !trainingBeforeDeadline(10, 11),
+              "tap deadline survives rollover");
 constexpr bool legacyEmptyRearms() {
   T t;
   auto contact = decodeTrainingReport(down, sizeof(down));
@@ -128,7 +139,8 @@ constexpr bool manyContactReportsAreNotManyTaps() {
 constexpr uint8_t secondActive[] = {0x10, 0, 0, 0, 0, 2, 0xAB, 0x06, 0x0E, 0x0E, 0x99, 0};
 constexpr uint8_t zeroHeaderNoTrailer[] = {0, 0, 0, 0, 0, 0, 0};
 constexpr bool emptyClearsReleaseGuard() {
-  T t; t.reset(true);
+  T t;
+  t.reset(true);
   auto empty = decodeTrainingReport(stale, sizeof(stale));
   return t.update(empty.pressed, 0, 0, 0) == T::NONE && !t.waitingRelease() &&
          t.update(true, 233, 233, 100) == T::HIT;
@@ -136,10 +148,10 @@ constexpr bool emptyClearsReleaseGuard() {
 static_assert(legacyEmptyRearms(), "100 contact/ACK-empty cycles yield 100 hits, not one latched contact");
 static_assert(manyContactReportsAreNotManyTaps(), "0x06 is contact, NOT a unique DOWN or per-IRQ strike");
 static_assert(decodeTrainingReport(secondActive, sizeof(secondActive)).pressed &&
-              decodeTrainingReport(secondActive, sizeof(secondActive)).x == 233,
+                  decodeTrainingReport(secondActive, sizeof(secondActive)).x == 233,
               "choose first ACTIVE point like SensorLib, not first raw record");
 static_assert(decodeTrainingReport(zeroHeaderNoTrailer, sizeof(zeroHeaderNoTrailer)).valid &&
-              !decodeTrainingReport(zeroHeaderNoTrailer, sizeof(zeroHeaderNoTrailer)).pressed,
+                  !decodeTrainingReport(zeroHeaderNoTrailer, sizeof(zeroHeaderNoTrailer)).pressed,
               "legacy empty packet without trailer must not latch previous contact");
 static_assert(emptyClearsReleaseGuard(), "legacy empty sample clears a held-exit guard");
 static_assert(T::POLL_MS == 20, "keep proven cadence, not four-times-faster ACK traffic");

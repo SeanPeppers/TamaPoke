@@ -18,7 +18,10 @@ class PwrButton {
   constexpr bool active() const { return raw_ || stable_ || count_; }
 
   constexpr bool update(bool pressed, uint32_t now) {
-    if (pressed != raw_) { raw_ = pressed; changed_ = now; }
+    if (pressed != raw_) {
+      raw_ = pressed;
+      changed_ = now;
+    }
     if (stable_ != raw_ && now - changed_ >= DEBOUNCE_MS) {
       stable_ = raw_;
       if (!armed_) {
@@ -32,7 +35,10 @@ class PwrButton {
         count_ = 0;
       } else {
         released_ = changed_;
-        if (++count_ == 3) { count_ = 0; return true; }
+        if (++count_ == 3) {
+          count_ = 0;
+          return true;
+        }
       }
     }
     // A held press cancels the entire sequence, not just this tap.
@@ -41,6 +47,7 @@ class PwrButton {
     if (!stable_ && !raw_ && count_ && now - released_ > GAP_MS) count_ = 0;
     return false;
   }
+
  private:
   bool raw_ = false, stable_ = false, armed_ = true;
   uint8_t count_ = 0;
@@ -59,7 +66,10 @@ class ScreenLock {
     return locked_;
   }
   constexpr void frameShown(uint32_t now) {
-    if (locked_ && !shown_) { shown_ = true; shownAt_ = now; }
+    if (locked_ && !shown_) {
+      shown_ = true;
+      shownAt_ = now;
+    }
   }
   constexpr bool blank(uint32_t now) {
     // Latch once blanked: a lock lasting an entire millis() period must not
@@ -67,6 +77,7 @@ class ScreenLock {
     if (locked_ && shown_ && now - shownAt_ >= HINT_MS) blank_ = true;
     return locked_ && blank_;
   }
+
  private:
   bool locked_ = false, shown_ = false, blank_ = false;
   uint32_t shownAt_ = 0;
