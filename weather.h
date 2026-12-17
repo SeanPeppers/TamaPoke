@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -48,4 +49,28 @@ static inline bool jsonNumber(const char *json, const char *section, const char 
     return true;
   }
   return false;
+}
+
+// Looks up the approximate place of this connection, then its weather. The place
+// is rounded to 0.1 degrees (about 11 km) and is not stored.
+static inline Weather fetchWeather(bool (*httpsGet)(const char *url, char *buf, size_t cap)) {
+  static char buf[1024];
+  float lat, lon, code, temp;
+  Weather w;
+  if (httpsGet("https://ipwho.is/?fields=success,latitude,longitude", buf, sizeof(buf)) &&
+      jsonNumber(buf, nullptr, "latitude", &lat) && jsonNumber(buf, nullptr, "longitude", &lon)) {
+    char url[160];
+    snprintf(url, sizeof(url),
+             "https://api.open-meteo.com/v1/"
+             "forecast?latitude=%.1f&longitude=%.1f&current=temperature_2m,weather_code",
+             lat, lon);
+    if (httpsGet(url, buf, sizeof(buf)) && jsonNumber(buf, "\"current\":", "weather_code", &code) &&
+        jsonNumber(buf, "\"current\":", "temperature_2m", &temp)) {
+      w.valid = true;
+      w.kind = weatherKind((int)code);
+      w.tempC = (int8_t)(temp < -100 ? -100 : temp > 100 ? 100 : temp);
+      w.south = lat < 0;
+    }
+  }
+  return w;
 }

@@ -154,31 +154,6 @@ static Weather sWeather;  // written by the worker before it reports NT_OK
 
 Weather netWeather() { return sWeather; }
 
-// Looks up the approximate place of this connection, then its weather. The place
-// is rounded to 0.1 degrees (about 11 km) and is not stored.
-static void fetchWeather() {
-  static char buf[1024];
-  float lat, lon, code, temp;
-  Weather w;
-  if (httpsGet("https://ipwho.is/?fields=success,latitude,longitude", buf, sizeof(buf)) &&
-      jsonNumber(buf, nullptr, "latitude", &lat) && jsonNumber(buf, nullptr, "longitude", &lon)) {
-    char url[160];
-    snprintf(url, sizeof(url),
-             "https://api.open-meteo.com/v1/"
-             "forecast?latitude=%.1f&longitude=%.1f&current=temperature_2m,weather_code",
-             lat, lon);
-    if (httpsGet(url, buf, sizeof(buf)) && jsonNumber(buf, "\"current\":", "weather_code", &code) &&
-        jsonNumber(buf, "\"current\":", "temperature_2m", &temp)) {
-      w.valid = true;
-      w.kind = weatherKind((int)code);
-      w.tempC = (int8_t)constrain(temp, -100.0f, 100.0f);
-      w.south = lat < 0;
-    }
-  }
-  sWeather = w;
-  Serial.printf("Weather %s kind=%d temp=%d\n", w.valid ? "ok" : "unavailable", w.kind, w.tempC);
-}
-
 // One attempt: connect, resolve, SNTP. Touches neither NVS nor the RTC/I2C bus,
 // so it can run on its own task. The radio is off again when it returns.
 // On success *epochOut is a plausible UTC epoch.
@@ -238,7 +213,9 @@ static bool ntpFetch(const String &ssid, const String &pass, uint32_t *epochOut)
   uint32_t epoch = sNtpEpoch;
   sntpStop();  // freeze the clock; do not let a later SNTP tick overwrite it
   uint32_t weatherStart = millis();
-  fetchWeather();
+  sWeather = fetchWeather(httpsGet);
+  Serial.printf("Weather %s kind=%d temp=%d\n", sWeather.valid ? "ok" : "unavailable", sWeather.kind,
+                sWeather.tempC);
   epoch += (millis() - weatherStart) / 1000;  // the weather can take seconds: keep the time right
   wifiOff();
   if (!rtcEpochIsPlausible(epoch)) {

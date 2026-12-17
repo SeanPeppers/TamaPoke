@@ -63,79 +63,11 @@ bool PmdMon::load(uint16_t dexNum, bool shiny) {
   if (!f) return false;
 
   uint32_t size;
-  blob = readBlob(f, 3UL * 1024 * 1024, size);
+  uint8_t *data = readBlob(f, 3UL * 1024 * 1024, size);
   f.close();
-  if (!blob || memcmp(blob, "TPK2", 4) != 0) {
-    free(blob);
-    blob = nullptr;
-    return false;
-  }
-
-  uint8_t nActs = blob[4];
-  memcpy(&palCount, blob + 5, 2);
-  if (palCount > 256 || (uint32_t)7 + palCount * 2 > size) {
-    unload();
-    return false;
-  }
-  memcpy(pal, blob + 7, palCount * 2);
-
-  const uint8_t *p = blob + 7 + palCount * 2;
-  const uint8_t *end = blob + size;
-  for (uint8_t i = 0; i < nActs && p + 4 <= end; i++) {
-    uint8_t id = p[0], w = p[1], h = p[2], nf = p[3];
-    p += 4;
-    if (id >= PMD_NACTS || nf > 24) {
-      unload();
-      return false;
-    }
-    // checks that ms[] and the frame data fit in the blob (truncated file)
-    uint32_t bytes = (uint32_t)nf * 2 + (uint32_t)w * h * nf;
-    if (w == 0 || h == 0 || nf == 0 || p + bytes > end) {
-      unload();
-      return false;
-    }
-    PmdAct &a = acts[id];
-    a.w = w;
-    a.h = h;
-    a.frames = nf;
-    for (uint8_t k = 0; k < nf; k++) {
-      a.ms[k] = p[0] | (p[1] << 8);
-      if (a.ms[k] == 0) a.ms[k] = 100;  // never 0: pmdFrameAt() would loop without advancing
-      p += 2;
-    }
-    a.data = p;
-    p += (uint32_t)w * h * nf;
-    // lowest row with content in any frame: anchor by the feet
-    uint8_t base = 1;
-    for (uint8_t f = 0; f < nf; f++) {
-      const uint8_t *fr = a.data + (uint32_t)f * w * h;
-      for (int r = h - 1; r >= 0; r--) {
-        bool any = false;
-        for (int c = 0; c < w && !any; c++)
-          if (fr[r * w + c] != 0xFF) any = true;
-        if (any) {
-          if (r + 1 > base) base = r + 1;
-          break;
-        }
-      }
-    }
-    a.base = base;
-  }
-  loaded = true;
+  if (!parse(data, size)) return false;
   Serial.printf("loaded %s (%lu KB)\n", path, (unsigned long)(size / 1024));
   return true;
-}
-
-void PmdMon::unload() {
-  if (blob) {
-    free(blob);
-    blob = nullptr;
-  }
-  for (auto &a : acts) {
-    a.w = a.h = a.frames = a.base = 0;
-    a.data = nullptr;
-  }
-  loaded = false;
 }
 
 bool SceneArt::load(uint8_t b) {

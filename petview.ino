@@ -59,26 +59,6 @@ void drawPet() {
   if (pet.showHeart()) drawMap(SPR_HEART, 32, x + 20 * s, y - 2 * s, 2, false);
 }
 
-uint32_t pmdActTotalMs(const PmdAct &a) {
-  uint32_t t = 0;
-  for (uint8_t i = 0; i < a.frames; i++) t += a.ms[i];
-  return t ? t : 100;
-}
-
-uint8_t pmdFrameAt(const PmdAct &a, uint32_t t, bool loop) {
-  uint32_t total = pmdActTotalMs(a);
-  if (!loop && t >= total) return a.frames - 1;
-  t %= total;
-  uint8_t i = 0;
-  // guard: never more loops than frames, in case a corrupt .bin has ms[]=0
-  // despite the load sanitizing (defense in depth)
-  for (uint8_t guard = 0; guard < a.frames && t >= a.ms[i]; guard++) {
-    t -= a.ms[i];
-    i = (i + 1) % a.frames;
-  }
-  return i;
-}
-
 // draws an action anchored by its base (center-x, floor) and returns its scale
 // draws an action of a specific PmdMon (m); drawPmdAct uses the global pmd
 void drawPmdActM(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool loop, bool sil,
