@@ -1,8 +1,24 @@
 # TamaPoke, Gen 4 edition
 
-A virtual Pokemon pet for the **Waveshare ESP32-S3-Touch-AMOLED-1.75C** (round 466x466
-touchscreen, 32 MB flash). Raise any of the 493 Pokemon of generations 1 to 4, battle and
-catch wild ones, and keep them in a box.
+A virtual Pokemon pet that lives on your desktop, or on a small round touchscreen (the
+Waveshare ESP32-S3-Touch-AMOLED-1.75C). Raise any of the 493 Pokemon of generations 1 to 4,
+battle and catch wild ones, and keep them in a box.
+
+## Download
+
+### [Download for Windows](https://github.com/SeanPeppers/TamaPoke/releases/latest/download/TamaPoke.exe)
+
+Double-click `TamaPoke.exe` and the game starts. The first time, Windows may warn you because
+the file isn't signed. Press *More info*, then *Run anyway*.
+
+### [Download for Linux](https://github.com/SeanPeppers/TamaPoke/releases/latest/download/TamaPoke-linux.tar.gz)
+
+Extract it and run `TamaPoke`. It works on Wayland desktops that allow overlays, like Hyprland,
+KDE and Sway, but not on GNOME.
+
+For the touchscreen, see [Build, check and flash](#build-check-and-flash).
+
+## About
 
 This is a modified version of [TamaPoke](https://github.com/socquique/TamaPoke) by Quique
 Tortosa and contributors, based on commit `5dd2fbb` (v1.25).
@@ -18,7 +34,8 @@ Tortosa and contributors, based on commit `5dd2fbb` (v1.25).
 - Saying goodbye puts the Pokemon in a box (up to 300). Take it back any time.
 - Pixel-art habitats for each type, with seasons, time of day and real weather.
 - Dark menus.
-- Only the 1.75C is supported, and the code is split by screen, formatted and linted.
+- It runs on Windows and Linux too. The only board it supports is the 1.75C.
+- The code is split by screen, formatted and linted.
 
 ## How to play
 
@@ -45,13 +62,8 @@ seasons and the time of day.
 
 ## On your computer
 
-The same game also runs on Windows and Linux, over your other windows: your Pokemon walks
-along the bottom of the screen while you work. It is one file, with nothing to install:
-
-- **Windows:** download `TamaPoke.exe` and double-click it. Windows may warn that it does not
-  know the program, because it is not signed: press *More info*, then *Run anyway*.
-- **Linux:** download `TamaPoke-linux.tar.gz`, extract it and run `TamaPoke`. It needs a
-  Wayland desktop with overlays, such as Hyprland, KDE or Sway. GNOME does not have them.
+Your Pokemon walks along the bottom of the screen, over your other windows, while you work.
+It's the same game as on the board.
 
 | Do this | To |
 |---|---|
@@ -65,27 +77,28 @@ along the bottom of the screen while you work. It is one file, with nothing to i
 When your Pokemon needs you, a yellow `!` appears over it and you get a notification. Clicks
 anywhere else go to the window below.
 
-The computer has its own save, separate from the board's: `%APPDATA%\TamaPoke` on Windows,
-`~/.local/share/tamapoke` on Linux. Time passes while it is closed, as on the board. When it
-starts, and then at most once an hour, it looks up the weather as described above, without any
-setup.
+Time keeps passing while the game is closed. The computer and the board have separate saves;
+the computer's is in `%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.
+The weather works without any setup. The game looks it up the same way as the board, when it
+starts and then at most once an hour.
 
 Build both with `nix-shell desktop/shell.nix --run desktop/build.sh`, after installing the
 libraries below. They go into `out/desktop/`.
 
-## Two versions, one game
+## Board and computer versions
 
-The pet, the battles, the box and the drawings are shared, so a change there reaches both. The
-rest belongs to one version and cannot break the other:
+Both versions share the pet, the battles, the box and the drawings, so a change there reaches
+both. These parts are separate:
 
 | | Board | Computer |
 |---|---|---|
 | Settings screen | `clock.ino` | `desktop/settings.ino` |
 | Hardware, or what replaces it | `power.h`, `rtcbat.cpp`, `audio.cpp`, `nettime.cpp`, `bttime.cpp` | `desktop/host.cpp`, `desktop/overlay_*.cpp` |
-| Publish an update | `git tag board-2 && git push origin board-2` | `git tag desktop-2 && git push origin desktop-2` |
+| Publish an update | `git tag board-1 && git push origin board-1` | `git tag desktop-3 && git push origin desktop-3` |
 
-Each has its own numbers. GitHub builds the files and adds them to the releases; the computer
-version is first played on a real Windows (`desktop/test_windows.ps1`).
+Use the next free number for each. GitHub then builds the files and adds them to the releases.
+It tries the computer version on a real Windows machine first (`desktop/test_windows.ps1`)
+and doesn't publish it if that fails.
 
 ## Map of the code
 
