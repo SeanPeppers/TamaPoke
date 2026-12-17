@@ -69,7 +69,7 @@ void resolveDodge(uint8_t quality) {
 }
 
 // Attacks count when the finger lands, not when it lifts, so the timing feels right.
-void gamePress(int16_t x, int16_t y) {
+void gamePress(int16_t, int16_t y) {
   if (y < GAME_EXIT_Y) {
     leaveGame();
     return;
@@ -166,7 +166,7 @@ void gameText(const char *t, int y, uint8_t size, uint16_t color) {
   outlinedText(t, centerX(t, size), y, color, UI_INK);
 }
 
-void drawFighterInfo(int x, int y, int16_t dex, const char *name, uint16_t lvl, int hp, int hpMax) {
+void drawFighterInfo(int x, int y, const char *name, uint16_t lvl, int hp, int hpMax) {
   gfx->fillRoundRect(x, y, 164, 46, 8, UI_WHITE);
   gfx->drawRoundRect(x, y, 164, 46, 8, UI_INK);
   gfx->setTextColor(UI_INK);
@@ -231,9 +231,9 @@ void renderGame() {
                 : hurtNow && bt.quality < 2 ? PMD_HURT
                                             : PMD_IDLE,
                 140 + (hurtNow && bt.quality < 2 ? shake : 0), 344, hitNow || hurtNow ? el : now);
-    drawFighterInfo(64, 104, bt.dex, wildName, bt.lvl, bt.hp, bt.hpMax);
-    drawFighterInfo(244, 270, pet.speciesId, pet.nick[0] ? pet.nick : dexName(pet.speciesId), pet.level(),
-                    bt.myHp, bt.myHpMax);
+    drawFighterInfo(64, 104, wildName, bt.lvl, bt.hp, bt.hpMax);
+    drawFighterInfo(244, 270, pet.nick[0] ? pet.nick : dexName(pet.speciesId), pet.level(), bt.myHp,
+                    bt.myHpMax);
 
     if (bt.phase == BT_INTRO) {
       snprintf(buf, sizeof(buf), "%s%s appeared!", bt.shiny ? "*" : "", wildName);

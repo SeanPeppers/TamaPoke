@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "sfx.h"
 #include "pin_config.h"
 #include <Arduino.h>
 #include <Wire.h>
@@ -14,7 +15,6 @@
 // ---------------------------------------------------------------------------
 
 #define ES8311_ADDR 0x18
-#define SAMPLE_RATE 16000
 
 static I2SClass i2s;
 static bool gReady = false;
@@ -141,63 +141,19 @@ static bool es8311Init() {
   return true;
 }
 
-// ---- square-wave tone synthesizer ----
-struct Note {
-  uint16_t f, ms;
-};
+// Sends the samples to the codec in blocks of 256, in stereo (L=R).
+static int16_t buf[256 * 2];
+static int bufLen = 0;
 
-static const Note N_TAP[] = {{880, 35}};
-static const Note N_EAT[] = {{660, 45}, {0, 12}, {660, 45}};
-static const Note N_PLAY[] = {{784, 45}, {988, 60}};
-static const Note N_HEART[] = {{1047, 55}, {1319, 90}};
-static const Note N_HATCH[] = {{523, 80}, {659, 80}, {784, 110}, {1047, 170}};
-static const Note N_EVOLVE[] = {{523, 80}, {659, 80}, {784, 80}, {1047, 90}, {1319, 230}};
-static const Note N_MEDAL[] = {{784, 70}, {0, 25}, {784, 70}, {0, 25}, {1047, 200}};
-static const Note N_DENY[] = {{300, 110}, {200, 170}};
-static const Note N_BYE[] = {{784, 150}, {659, 150}, {523, 280}};
-static const Note N_LEVEL[] = {{784, 70}, {1047, 130}};
+static void flushSamples() {
+  if (bufLen) i2s.write(reinterpret_cast<uint8_t *>(buf), bufLen * 4);
+  bufLen = 0;
+}
 
-struct SfxDef {
-  const Note *n;
-  uint8_t len;
-};
-static const SfxDef SFX[SFX_COUNT] = {
-    {N_TAP, 1},    {N_EAT, 3},   {N_PLAY, 2}, {N_HEART, 2}, {N_HATCH, 4},
-    {N_EVOLVE, 5}, {N_MEDAL, 5}, {N_DENY, 2}, {N_BYE, 3},   {N_LEVEL, 2},
-};
-
-static int16_t buf[256 * 2];  // interleaved stereo (L=R)
-
-// plays a tone (or silence if f==0) with an anti-click attack/decay ramp
-static void playTone(uint16_t f, uint16_t ms) {
-  int total = SAMPLE_RATE * ms / 1000;
-  int half = f ? (SAMPLE_RATE / (2 * f)) : 0;  // half period in samples
-  const int16_t amp = sfxAmp(gVol);
-  int phase = 0, done = 0;
-  bool high = true;
-  while (done < total) {
-    int n = total - done;
-    if (n > 256) n = 256;
-    for (int i = 0; i < n; i++) {
-      int16_t s = 0;
-      if (f) {
-        s = high ? amp : -amp;
-        int idx = done + i;
-        if (idx < 64)
-          s = (int16_t)(s * idx / 64);  // ataque
-        else if (idx > total - 96)
-          s = (int16_t)(s * (total - idx) / 96);  // caida
-        if (++phase >= half) {
-          phase = 0;
-          high = !high;
-        }
-      }
-      buf[i * 2] = s;
-      buf[i * 2 + 1] = s;
-    }
-    i2s.write(reinterpret_cast<uint8_t *>(buf), n * 4);
-    done += n;
-  }
+static void writeSample(int16_t s) {
+  buf[bufLen * 2] = s;
+  buf[bufLen * 2 + 1] = s;
+  if (++bufLen == 256) flushSamples();
 }
 
 static void audioTask(void *) {
@@ -208,7 +164,8 @@ static void audioTask(void *) {
       // the NS4150B takes more than 8 ms to settle: if it was just turned on, the effect waits
       int32_t since = (int32_t)(millis() - gAmpOnAt);
       if (since >= 0 && since < 50) vTaskDelay(pdMS_TO_TICKS(50 - since));
-      for (uint8_t i = 0; i < d.len; i++) playTone(d.n[i].f, d.n[i].ms);
+      for (uint8_t i = 0; i < d.len; i++) playTone(d.n[i].f, d.n[i].ms, sfxAmp(gVol), writeSample);
+      flushSamples();
     }
   }
 }

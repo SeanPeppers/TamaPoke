@@ -39,6 +39,34 @@ Pokemon is worn out, flick a ball up at it. You have three.
 `tools/wifi.py` while the board is plugged in. Without Wi-Fi you still get
 seasons and the time of day.
 
+## On your computer
+
+The same game also runs on Windows and Linux, over your other windows: your Pokemon and the
+last five from your box walk along the bottom of the screen while you work. It is one file,
+with nothing to install:
+
+- **Windows:** download `TamaPoke.exe` and double-click it. Windows may warn that it does not
+  know the program, because it is not signed: press *More info*, then *Run anyway*.
+- **Linux:** download `TamaPoke-linux.tar.gz`, extract it and run `TamaPoke`. It needs a
+  Wayland desktop with overlays, such as Hyprland, KDE or Sway. GNOME does not have them.
+
+| Do this | To |
+|---|---|
+| Click your Pokemon | open or close the game; the mouse works like a finger |
+| Click one from the box | pet it |
+| Right-click the game | close it |
+| Right-click a Pokemon | quit (the game saves by itself) |
+
+A yellow `!` means that your Pokemon needs you. Clicks anywhere else go to the window below.
+
+The computer has its own save, separate from the board's: `%APPDATA%\TamaPoke` on Windows,
+`~/.local/share/tamapoke` on Linux. Time passes while it is closed, as on the board. When it
+starts, and then at most once an hour, it looks up the weather as described above, without any
+setup.
+
+Build both with `nix-shell desktop/shell.nix --run desktop/build.sh`, after installing the
+libraries below. They go into `out/desktop/`.
+
 ## Map of the code
 
 | File | What it has |
@@ -53,8 +81,11 @@ seasons and the time of day.
 | `touch.ino`, `power.ino`, `timesync.ino`, `console.ino` | touch, screen power, clock and weather, USB commands |
 | `pet.cpp` | the rules of the pet, the box and the save |
 | `sdmon.cpp` | loading sprites and habitats |
+| `audio.cpp`, `sfx.h` | speaker, and the notes of each sound |
 | `nettime.cpp`, `bttime.cpp`, `weather.h` | Wi-Fi time and weather, Bluetooth time |
 | `dex.h`, `species.h` | generated, do not edit |
+| `pmdmon.cpp` | reading animated sprites, shared with the desktop game |
+| `desktop/` | the desktop game: `desktop.cpp` joins the walking Pokemon (`strip.cpp`) with the board's game (`game.ino`); `host.cpp` and `host/` stand in for the hardware; `overlay_*.cpp` are the windows |
 | `tools/` | generators for the Pokedex, sprites and habitats |
 | `test/` | tests that run on a PC |
 
