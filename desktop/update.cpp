@@ -2,6 +2,7 @@
 #include <atomic>
 #include <chrono>
 #include <fstream>
+#include <mutex>
 #include <thread>
 #include "platform.h"
 #include "release.h"
@@ -10,6 +11,7 @@ namespace {
 const std::string REPO = "SeanPeppers/TamaPoke";
 std::atomic<UpdateState> state{UPDATE_NONE};
 std::atomic<bool> busy{false};
+std::mutex replacing;
 Release found;  // written by the thread that looks, before it sets UPDATE_AVAILABLE
 
 void look() {
@@ -41,6 +43,7 @@ bool install() {
     std::ofstream f(fresh, std::ios::binary | std::ios::trunc);
     f.write(data.data(), (std::streamsize)got);
     f.close();
+    std::lock_guard<std::mutex> lock(replacing);
     if (f && replaceProgram(fresh)) return true;
   }
   std::error_code error;
@@ -61,6 +64,11 @@ void updateTick() {
 
 UpdateState updateState() { return state; }
 bool updateBusy() { return busy; }
+
+void updateHoldOff() {  // Windows can ask to close twice
+  static std::once_flag once;
+  std::call_once(once, [] { replacing.lock(); });
+}
 
 void updateInstall() {
   if (busy || (state != UPDATE_AVAILABLE && state != UPDATE_FAILED)) return;

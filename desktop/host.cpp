@@ -146,8 +146,8 @@ bool hostLoadSave() {
   return !error;
 }
 
-void hostSaveFlush() {
-  if (!saveChanged) return;
+bool hostSaveFlush() {
+  if (!saveChanged) return true;
   std::string text = SAVE_MAGIC;
   auto add = [&text](const std::string &s) {
     uint32_t n = (uint32_t)s.size();
@@ -164,11 +164,12 @@ void hostSaveFlush() {
     std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
     out.write(text.data(), (std::streamsize)text.size());
     out.flush();
-    if (!out) return;  // disk full: tries again on the next call
+    if (!out) return false;  // disk full: tries again on the next call
   }
   std::error_code error;
   std::filesystem::rename(fresh, savePath(), error);
   if (!error) saveChanged = false;
+  return !error;
 }
 
 void hostSaveBackup() {

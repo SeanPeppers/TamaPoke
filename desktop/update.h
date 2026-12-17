@@ -10,3 +10,4 @@ void updateTick();  // looks for a new version when it is time
 UpdateState updateState();
 void updateInstall();  // then updateState() becomes READY (restart to use it) or FAILED
 bool updateBusy();     // a thread is using the network
+void updateHoldOff();  // before closing: no program is replaced halfway

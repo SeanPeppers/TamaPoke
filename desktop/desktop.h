@@ -34,16 +34,20 @@ class Desktop {
   }
   void rightClick(int x, int y);  // closes the game, or the program from a Pokemon
   bool wantsToQuit() const { return quit_ || gameWantsToQuit() || wantsToRestart(); }
-  bool wantsToRestart() const { return updateState() == UPDATE_READY; }  // into the new version
+  bool wantsToRestart() const {
+    return updateState() == UPDATE_READY && hostSaveFlush();
+  }  // into the new version
 
  private:
-  enum Grab { NOTHING, GAME, CLOSE, EDGE, POKEMON };
+  enum Grab { NOTHING, GAME, CLOSE, QUIT, EDGE, POKEMON };
   void updatePet();
   void drag(uint32_t now);
   void setOpen(bool open);
   int panelSize() const;
   Rect panel() const;
-  Rect closeButton() const;
+  Rect closeButton() const { return button(1); }
+  Rect quitButton() const { return button(-1); }
+  Rect button(int side) const;  // on the edge, up and to the left (-1) or right (1)
   void applySize();
   Grab partAt(int x, int y) const;
   void touch(bool down, int x, int y);

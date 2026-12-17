@@ -2,6 +2,7 @@
 #   desktop/test_windows.ps1 <TamaPoke.exe> <one built with VERSION=desktop-1> <folder for the pictures>
 param([string]$Exe, [string]$OldExe, [string]$Pictures)
 $ErrorActionPreference = "Stop"
+if (-not $env:CI) { throw "Only for GitHub's test machine: it plays with, and deletes, the save of this user" }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System;

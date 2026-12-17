@@ -32,4 +32,4 @@ uint32_t gameFrames();         // +1 each time the picture changes
 void hostTouch(bool down, int x, int y);
 bool hostLoadSave();    // false: there is a save that it can neither read nor move away
 void hostSaveBackup();  // copies the save, before a new version uses it
-void hostSaveFlush();   // writes the save if something changed
+bool hostSaveFlush();   // writes the save if something changed; false if it could not

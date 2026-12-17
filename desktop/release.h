@@ -36,6 +36,7 @@ inline Release readRelease(const std::string &json, const std::string &file) {
   size_t at = json.find('"' + file + '"');
   if (at == std::string::npos) return r;  // this release has nothing for this system
   r.size = (size_t)strtoul(jsonValue(json, "size", at).c_str(), nullptr, 10);
+  if (r.size > 64 * 1024 * 1024) r.size = 0;  // ours are 6 MB
   if (r.size) r.number = releaseNumber(jsonValue(json, "tag_name"));
   return r;
 }
