@@ -35,7 +35,8 @@ Pokemon is worn out, flick a ball up at it. You have three.
 15 minutes.
 
 **Weather** needs Wi-Fi: the board looks up its rough location from its IP address
-(ipwho.is) and asks open-meteo.com for the weather every hour. Without Wi-Fi you still get
+(ipwho.is) and asks open-meteo.com for the weather every hour. Set it up with
+`tools/wifi.py` while the board is plugged in. Without Wi-Fi you still get
 seasons and the time of day.
 
 ## Map of the code
