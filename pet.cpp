@@ -16,6 +16,12 @@ void Pet::begin() {
   syncAnchorReady = true;
 }
 
+bool Pet::rollShiny() const {
+  int shinyBase = (lastEnd == CER_FAREWELL ? 24 : 48) - careBonus();
+  if (shinyBase < 8) shinyBase = 8;
+  return random(shinyBase) == 0;
+}
+
 void Pet::newEgg() {
   ceremony = CER_NONE;
   neglectTicks = 0;
@@ -25,9 +31,7 @@ void Pet::newEgg() {
   eggTarget = pickEggSpecies();  // especie oculta segun rareza y pokedex
   starterPick = (registeredCount() == 0);  // primera partida: el jugador elige inicial
   // sorteo shiny: 1/48 base, mejor con despedida y con racha/vinculo altos
-  int shinyBase = (lastEnd == CER_FAREWELL ? 24 : 48) - careBonus();
-  if (shinyBase < 8) shinyBase = 8;
-  eggShiny = (random(shinyBase) == 0);
+  eggShiny = rollShiny();
   eggTaps = 0;
   fullness = 80;
   joy = 80;
@@ -105,8 +109,12 @@ void Pet::syncClock(uint32_t nowEpoch) {
 }
 
 void Pet::update(uint32_t nowMs) {
-  // fin de ceremonia: la criatura se va y queda un huevo nuevo
+  // fin de ceremonia: la criatura va a la caja (o se escapa) y queda un huevo nuevo
   if (ceremony != CER_NONE && !timeLeft(ceremonyUntil)) {
+    if (ceremony != CER_RUNAWAY && !boxCurrent()) {
+      ceremony = CER_NONE;  // could not store it: keep it
+      return;
+    }
     newEgg();
     return;
   }
@@ -209,21 +217,15 @@ void Pet::flushSave() {
 
 // quedan miembros sin registrar en la linea evolutiva de esta base?
 bool Pet::lineHasUnregistered(int16_t base) const {
-  int16_t cur = base;
-  for (int guard = 0; cur >= 1 && cur <= 151 && guard < 6; guard++) {
-    if (!isRegistered(cur)) return true;
-    if (cur == DEX_EEVEE) {
-      for (int16_t b = 134; b <= 136; b++)
-        if (!isRegistered(b)) return true;
-      return false;
-    }
-    cur = DEX_TBL[cur].evolvesTo;
-  }
+  if (!isRegistered(base)) return true;
+  if (DEX_TBL[base].evolvesTo == 0) return false;
+  for (int16_t d = 1; d <= DEX_COUNT; d++)
+    if (DEX_TBL[d].evolvesFrom == base && lineHasUnregistered(d)) return true;
   return false;
 }
 
 uint8_t Pet::eggRarity() const {
-  return (eggTarget >= 1 && eggTarget <= 151) ? DEX_TBL[eggTarget].rarity : R_COMUN;
+  return (eggTarget >= 1 && eggTarget <= DEX_COUNT) ? DEX_TBL[eggTarget].rarity : R_COMUN;
 }
 
 // elige la especie del huevo: tirada de rareza (mejorada por una despedida
@@ -248,23 +250,23 @@ int16_t Pet::pickEggSpecies() {
   // si la pokedex del tier esta completa, vale cualquiera del tier
   for (int pass = 0; pass < 2; pass++) {
     for (int t = tier; t >= R_COMUN; t--) {
-      int16_t cand[80];
+      int16_t pick = 0;
       int n = 0;
-      for (int16_t d = 1; d <= 151 && n < 80; d++) {
+      for (int16_t d = 1; d <= DEX_COUNT; d++) {
         if (DEX_TBL[d].rarity != t) continue;
         if (pass == 0 && !lineHasUnregistered(d)) continue;
-        cand[n++] = d;
+        if (random(++n) == 0) pick = d;  // each candidate ends up equally likely
       }
-      if (n > 0) return cand[random(n)];
+      if (pick) return pick;
     }
   }
   return CLASSIC_DEX[random(NUM_CLASSIC_DEX)];  // inalcanzable, por si acaso
 }
 
-void Pet::registerSpecies(int16_t dex) {
-  if (dex < 1 || dex > 151) return;
+void Pet::registerSpecies(int16_t dex, bool isShiny) {
+  if (dex < 1 || dex > DEX_COUNT) return;
   dexReg[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
-  if (shiny) dexShinyReg[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
+  if (isShiny) dexShinyReg[(dex - 1) >> 3] |= (1 << ((dex - 1) & 7));
 }
 
 // la racha y el vinculo mejoran el sorteo del huevo (0..~14)
@@ -349,15 +351,15 @@ uint16_t Pet::speStat() const {
 
 uint16_t Pet::registeredCount() const {
   uint16_t n = 0;
-  for (int i = 1; i <= 151; i++)
+  for (int i = 1; i <= DEX_COUNT; i++)
     if (isRegistered(i)) n++;
   return n;
 }
 
-// forma final que ya cumplio su ciclo (7 dias): lista para despedirse. La
+// forma final que ya cumplio su ciclo (3 dias): lista para despedirse. La
 // despedida la dispara el usuario con el boton (no salta sola, para que la vea)
 bool Pet::canFarewellNow() const {
-  return !isEgg() && !sleeping && ceremony == CER_NONE &&
+  return !isEgg() && !sleeping && !saidBye && ceremony == CER_NONE &&
          DEX_TBL[speciesId].evolvesTo == 0 && ageMinutes >= FAREWELL_AGE_MIN;
 }
 
@@ -368,7 +370,8 @@ bool Pet::canRunawayNow() const {
 }
 
 void Pet::startFarewell() {
-  if (isEgg() || ceremony != CER_NONE) return;
+  if (isEgg() || ceremony != CER_NONE || boxFull()) return;
+  saidBye = true;
   lastEnd = CER_FAREWELL;
   ceremony = CER_FAREWELL;
   ceremonyUntil = millis() + CEREMONY_MS;
@@ -387,7 +390,7 @@ void Pet::startRunaway() {
 }
 
 void Pet::release() {
-  if (isEgg() || ceremony != CER_NONE) return;
+  if (isEgg() || ceremony != CER_NONE || boxFull()) return;
   lastEnd = CER_RELEASE;
   ceremony = CER_RELEASE;
   ceremonyUntil = millis() + CEREMONY_MS;
@@ -408,9 +411,12 @@ void Pet::hatch() {
   bond = 0;          // vinculo, medallas y nombre son del individuo
   bondToday = 0;
   medals = 0;
+  saidBye = false;
+  evoDeclinedLv = 0;
+  farDeclinedAge = 0;
   newMedal = 0;
   nick[0] = 0;
-  registerSpecies(speciesId);  // criado = registrado en la pokedex
+  registerSpecies(speciesId, shiny);  // criado = registrado en la pokedex
   checkMedals();     // por si nace ya en forma final (legendario)
   sfxPlay(SFX_HATCH);
   save();
@@ -432,16 +438,17 @@ void Pet::evolve() {
   const DexEntry &d = DEX_TBL[speciesId];
   prevSpeciesId = speciesId;
   int16_t next = d.evolvesTo;
-  if (speciesId == DEX_EEVEE) {
-    // rama de Eevee: prefiere la evolucion que falte en la pokedex
-    int16_t opts[3];
-    int n = 0;
-    for (int16_t b = 134; b <= 136; b++)
-      if (!isRegistered(b)) opts[n++] = b;
-    next = n > 0 ? opts[random(n)] : (int16_t)(134 + random(3));
+  // with several branches (Eevee, Wurmple...) it prefers one missing from the pokedex
+  int n = 0;
+  bool missing = false;
+  for (int16_t b = 1; b <= DEX_COUNT; b++) {
+    if (DEX_TBL[b].evolvesFrom != speciesId) continue;
+    bool isNew = !isRegistered(b);
+    if (isNew && !missing) { missing = true; n = 0; }
+    if (isNew == missing && random(++n) == 0) next = b;
   }
   speciesId = next;
-  registerSpecies(speciesId);
+  registerSpecies(speciesId, shiny);
   sfxPlay(SFX_EVOLVE);
   evolveUntil = millis() + EVOLVE_ANIM_MS;
   save();
@@ -609,6 +616,7 @@ void Pet::save() {
   prefs.putUShort("ghi", gameHi);
   prefs.putUShort("shi", strHi);
   prefs.putString("nick", nick);
+  prefs.putBool("bye", saidBye);
 }
 
 void Pet::load() {
@@ -661,6 +669,145 @@ void Pet::load() {
   gameHi = prefs.getUShort("ghi", 0);
   strHi = prefs.getUShort("shi", 0);
   prefs.getString("nick", nick, sizeof(nick));
+  saidBye = prefs.getBool("bye", false);
+  char key[8];
+  for (int i = 0; i < BOX_SLOTS; i++) {
+    snprintf(key, sizeof(key), "b%d", i);
+    if (!prefs.isKey(key)) continue;
+    BoxMon m;
+    if (prefs.getBytes(key, &m, sizeof(m)) != sizeof(m) || m.species < 1 || m.species > DEX_COUNT) continue;
+    m.nick[sizeof(m.nick) - 1] = 0;
+    box[i] = m;
+  }
   // siembra: la mascota actual cuenta como criada (guardados antiguos)
-  if (speciesId >= 1) registerSpecies(speciesId);
+  if (speciesId >= 1) registerSpecies(speciesId, shiny);
+}
+
+// ---------- box ----------
+
+uint16_t Pet::boxCount() const {
+  uint16_t n = 0;
+  for (auto &m : box)
+    if (m.species) n++;
+  return n;
+}
+
+int Pet::boxNth(int n) const {
+  for (int i = 0; i < BOX_SLOTS; i++)
+    if (box[i].species && n-- == 0) return i;
+  return -1;
+}
+
+int Pet::freeSlot() const {
+  for (int i = 0; i < BOX_SLOTS; i++)
+    if (!box[i].species) return i;
+  return -1;
+}
+
+void Pet::writeSlot(int i) {
+  char key[8];
+  snprintf(key, sizeof(key), "b%d", i);
+  if (!box[i].species) prefs.remove(key);
+  else if (prefs.putBytes(key, &box[i], sizeof(BoxMon)) != sizeof(BoxMon)) box[i].species = 0;
+}
+
+// Stores the current Pokemon; false if it could not be written.
+bool Pet::boxCurrent() {
+  int i = freeSlot();
+  if (isEgg() || i < 0) return false;
+  BoxMon &m = box[i];
+  m = {};
+  m.species = speciesId;
+  m.age = ageMinutes;
+  memcpy(m.nick, nick, sizeof(m.nick));
+  m.fullness = fullness; m.joy = joy; m.energy = energy; m.hygiene = hygiene; m.weight = weight;
+  m.geneAtk = geneAtk; m.geneDef = geneDef; m.geneSpe = geneSpe;
+  m.trAtk = trAtk; m.trDef = trDef; m.trSpe = trSpe;
+  m.flags = (shiny ? BOX_SHINY : 0) | (berryKnown ? BOX_BERRY : 0) | (saidBye ? BOX_SAID_BYE : 0);
+  m.mistakes = careMistakes;
+  m.bond = bond;
+  m.medals = medals;
+  writeSlot(i);
+  return m.species != 0;
+}
+
+// The current Pokemon is stored before the other one leaves its slot, so losing
+// power halfway can leave a duplicate but never lose one.
+bool Pet::takeOut(int slot) {
+  if (slot < 0 || slot >= BOX_SLOTS || !box[slot].species) return false;
+  if (isEgg() || ceremony != CER_NONE || !boxCurrent()) return false;
+  const BoxMon m = box[slot];
+  speciesId = m.species;
+  prevSpeciesId = -1;
+  ageMinutes = m.age;
+  memcpy(nick, m.nick, sizeof(nick));
+  fullness = m.fullness; joy = m.joy; energy = m.energy; hygiene = m.hygiene; weight = m.weight;
+  geneAtk = m.geneAtk; geneDef = m.geneDef; geneSpe = m.geneSpe;
+  trAtk = m.trAtk; trDef = m.trDef; trSpe = m.trSpe;
+  shiny = m.flags & BOX_SHINY;
+  berryKnown = m.flags & BOX_BERRY;
+  saidBye = m.flags & BOX_SAID_BYE;
+  careMistakes = m.mistakes;
+  bond = m.bond;
+  medals = m.medals;
+  poops = 0;
+  sleeping = false;
+  neglectTicks = 0;
+  goodTicks = 0;
+  mistakeCooldown = 0;
+  evoDeclinedLv = 0;
+  farDeclinedAge = 0;
+  eatUntil = evolveUntil = 0;
+  save();
+  freeFromBox(slot);
+  return true;
+}
+
+void Pet::freeFromBox(int slot) {
+  if (slot < 0 || slot >= BOX_SLOTS) return;
+  box[slot].species = 0;
+  writeSlot(slot);
+}
+
+bool Pet::catchWild(int16_t dex, bool isShiny, uint16_t lvl) {
+  if (dex < 1 || dex > DEX_COUNT) return false;
+  registerSpecies(dex, isShiny);
+  bool stored = false;
+  if (!boxFull()) {
+    int i = freeSlot();
+    BoxMon &m = box[i];
+    m = {};
+    m.species = dex;
+    m.age = (uint32_t)(lvl > 1 ? lvl - 1 : 0) * MINUTES_PER_LEVEL;
+    m.fullness = m.joy = m.energy = 80;
+    m.hygiene = 100;
+    m.geneAtk = 90 + random(21);
+    m.geneDef = 90 + random(21);
+    m.geneSpe = 90 + random(21);
+    m.flags = isShiny ? BOX_SHINY : 0;
+    writeSlot(i);
+    stored = m.species != 0;
+  }
+  save();
+  return stored;
+}
+
+// Legendaries follow the egg rule (25 registered first). Evolved forms only show
+// up at a level they could have evolved at. Missing species are 3 times as likely.
+int16_t Pet::pickWild(uint16_t lvl) const {
+  int r = random(100);
+  uint8_t tier = (r < 3 && registeredCount() >= 25) ? R_LEGENDARIO : r < 25 ? R_RARO : r < 50 ? R_EVO : R_COMUN;
+  for (;;) {
+    int16_t pick = 0;
+    int total = 0;
+    for (int16_t d = 1; d <= DEX_COUNT; d++) {
+      const DexEntry &e = DEX_TBL[d];
+      if (e.rarity != tier || (tier == R_EVO && DEX_TBL[e.evolvesFrom].evolveLevel > lvl)) continue;
+      int w = isRegistered(d) ? 1 : 3;
+      total += w;
+      if (random(total) < w) pick = d;
+    }
+    if (pick) return pick;
+    tier = R_COMUN;  // no evolved form fits this level
+  }
 }

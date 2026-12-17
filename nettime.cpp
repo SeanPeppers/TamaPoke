@@ -6,6 +6,8 @@
 #include <string.h>
 #include <stdio.h>
 #include "esp_sntp.h"
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
 #include "lwip/ip_addr.h"
 
 static const char *kNs = "nettime";
@@ -128,6 +130,56 @@ static void startSntpWithIp(const IPAddress &ip) {
   esp_sntp_init();
 }
 
+// Small HTTPS GET with certificate checks. False unless the whole answer fits.
+static bool httpsGet(const char *url, char *buf, size_t cap) {
+  esp_http_client_config_t cfg = {};
+  cfg.url = url;
+  cfg.timeout_ms = 6000;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  cfg.user_agent = "TamaPoke";
+  esp_http_client_handle_t c = esp_http_client_init(&cfg);
+  if (!c) return false;
+  bool ok = false;
+  if (esp_http_client_open(c, 0) == ESP_OK && esp_http_client_fetch_headers(c) >= 0 &&
+      esp_http_client_get_status_code(c) == 200) {
+    int n = esp_http_client_read_response(c, buf, cap - 1);
+    if (n > 0 && esp_http_client_is_complete_data_received(c)) {
+      buf[n] = 0;
+      ok = true;
+    }
+  }
+  esp_http_client_cleanup(c);
+  return ok;
+}
+
+static Weather sWeather;  // written by the worker before it reports NT_OK
+
+Weather netWeather() { return sWeather; }
+
+// Looks up the approximate place of this connection, then its weather. The place
+// is rounded to 0.1 degrees (about 11 km) and is not stored.
+static void fetchWeather() {
+  static char buf[1024];
+  float lat, lon, code, temp;
+  Weather w;
+  if (httpsGet("https://ipwho.is/?fields=success,latitude,longitude", buf, sizeof(buf)) &&
+      jsonNumber(buf, nullptr, "latitude", &lat) && jsonNumber(buf, nullptr, "longitude", &lon)) {
+    char url[160];
+    snprintf(url, sizeof(url),
+             "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f&current=temperature_2m,weather_code",
+             lat, lon);
+    if (httpsGet(url, buf, sizeof(buf)) && jsonNumber(buf, "\"current\":", "weather_code", &code) &&
+        jsonNumber(buf, "\"current\":", "temperature_2m", &temp)) {
+      w.valid = true;
+      w.kind = weatherKind((int)code);
+      w.tempC = (int8_t)constrain(temp, -100.0f, 100.0f);
+      w.south = lat < 0;
+    }
+  }
+  sWeather = w;
+  Serial.printf("Weather %s kind=%d temp=%d\n", w.valid ? "ok" : "unavailable", w.kind, w.tempC);
+}
+
 // One attempt: connect, resolve, SNTP. Touches neither NVS nor the RTC/I2C bus,
 // so it can run on its own task. The radio is off again when it returns.
 // On success *epochOut is a plausible UTC epoch.
@@ -185,6 +237,7 @@ static bool ntpFetch(const String &ssid, const String &pass, uint32_t *epochOut)
 
   uint32_t epoch = sNtpEpoch;
   sntpStop();  // freeze the clock; do not let a later SNTP tick overwrite it
+  fetchWeather();
   wifiOff();
   if (!rtcEpochIsPlausible(epoch)) {
     ntpFail("time outside the plausible window");
@@ -263,7 +316,7 @@ bool netTimeStartAsync() {
   rtcCompileFloorEpoch();  // prime its cache before a second task can call it
   sAsyncEpoch = 0;
   sAsync = NT_RUNNING;
-  if (xTaskCreatePinnedToCore(netTimeTask, "nettime", 6144, job, 1, nullptr, 0) != pdPASS) {
+  if (xTaskCreatePinnedToCore(netTimeTask, "nettime", 10240, job, 1, nullptr, 0) != pdPASS) {
     delete job;
     sAsync = NT_IDLE;
     ntpFail("task");

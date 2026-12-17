@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "weather.h"
 
 // Wi-Fi NTP time sync. Credentials live in NVS (namespace "nettime"), never
 // in firmware. Safe to call with no creds or with the radio down: it must not
@@ -25,6 +26,10 @@ bool netTimeBusy();        // an attempt is in flight (keep BLE and light sleep 
 // NT_RUNNING / NT_IDLE while waiting. NT_OK (*epoch is set) or NT_FAIL is
 // returned once, then the state goes back to NT_IDLE.
 NetTimeAsync netTimeAsyncTake(uint32_t *epoch);
+
+// Weather from the last successful attempt, downloaded while Wi-Fi was on. Read it
+// from the loop task once netTimeAsyncTake() has returned NT_OK.
+Weather netWeather();
 
 // Queue the sketch's manual Wi-Fi -> BLE flow (returns to UI before starting).
 void requestTimeResync();

@@ -20,7 +20,45 @@ bool sdReady = false;
 bool sdDirty = false;
 SdThumbs thumbs;
 
-bool PmdMon::load(uint8_t dexNum, bool shiny) {
+#if BOARD_AMOLED_175C
+#include <miniz.h>  // inflate from the chip's ROM: adds no code to the app
+#endif
+
+// Reads a whole sprite file into PSRAM. A "TPKZ" file (tools/compress_sprites.py) is
+// "TPKZ", u32 unpacked size, zlib stream; anything else is returned as it is.
+static uint8_t *readBlob(File &f, uint32_t maxSize, uint32_t &size) {
+  size = f.size();
+  if (size < 10 || size > maxSize) return nullptr;
+  uint8_t *raw = (uint8_t *)ps_malloc(size);
+  if (!raw || f.read(raw, size) != size) { free(raw); return nullptr; }
+#if BOARD_AMOLED_175C
+  if (memcmp(raw, "TPKZ", 4) == 0) {
+    uint32_t unpacked;
+    memcpy(&unpacked, raw + 4, 4);
+    uint8_t *out = nullptr;
+    // ~11 KB: too big for the loop task's stack
+    tinfl_decompressor *inflator = (tinfl_decompressor *)ps_malloc(sizeof(tinfl_decompressor));
+    if (inflator && unpacked >= 10 && unpacked <= maxSize) out = (uint8_t *)ps_malloc(unpacked);
+    bool ok = false;
+    if (out) {
+      tinfl_init(inflator);
+      size_t inLen = size - 8, outLen = unpacked;
+      tinfl_status st = tinfl_decompress(inflator, raw + 8, &inLen, out, out, &outLen,
+                                         TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF |
+                                             TINFL_FLAG_COMPUTE_ADLER32);
+      ok = st == TINFL_STATUS_DONE && outLen == unpacked;
+    }
+    free(inflator);
+    free(raw);
+    if (!ok) { free(out); return nullptr; }
+    size = unpacked;
+    return out;
+  }
+#endif
+  return raw;
+}
+
+bool PmdMon::load(uint16_t dexNum, bool shiny) {
   unload();
   if (!sdReady) return false;
 
@@ -33,15 +71,14 @@ bool PmdMon::load(uint8_t dexNum, bool shiny) {
   }
   if (!f) return false;
 
-  uint32_t size = f.size();
-  if (size < 7 || size > 3UL * 1024 * 1024) { f.close(); return false; }
-  blob = (uint8_t *)ps_malloc(size);
-  if (!blob || f.read(blob, size) != size || memcmp(blob, "TPK2", 4) != 0) {
-    if (blob) { free(blob); blob = nullptr; }
-    f.close();
+  uint32_t size;
+  blob = readBlob(f, 3UL * 1024 * 1024, size);
+  f.close();
+  if (!blob || memcmp(blob, "TPK2", 4) != 0) {
+    free(blob);
+    blob = nullptr;
     return false;
   }
-  f.close();
 
   uint8_t nActs = blob[4];
   memcpy(&palCount, blob + 5, 2);
@@ -98,6 +135,30 @@ void PmdMon::unload() {
   loaded = false;
 }
 
+bool SceneArt::load(uint8_t b) {
+  if (b == biome) return blob != nullptr;
+  free(blob);
+  blob = nullptr;
+  biome = b;
+  if (!sdReady) return false;
+  char path[20];
+  snprintf(path, sizeof(path), "/mons/bg%u.bin", b);
+  File f = SpriteFS.open(path, FILE_READ);
+  if (!f) return false;
+  uint32_t size = 0;
+  blob = readBlob(f, 128UL * 1024, size);
+  f.close();
+  bool ok = blob && size > 7 && memcmp(blob, "TPBG", 4) == 0;
+  if (ok) {
+    w = blob[4];
+    h = blob[5];
+    colours = blob[6];
+    ok = w && h && size == 7 + colours * 3 + (uint32_t)w * h;
+  }
+  if (!ok) { free(blob); blob = nullptr; }
+  return ok;
+}
+
 void SdThumbs::unload() {
   if (data) { free(data); data = nullptr; }
   loaded = false;
@@ -113,21 +174,15 @@ bool SdThumbs::load() {
     Serial.println("sin thumbs.bin (galeria sin miniaturas)");
     return false;
   }
-  uint32_t sz = f.size();
-  // acota el tamano: evita un ps_malloc absurdo con un archivo corrupto
-  if (sz < 10 || sz > 2UL * 1024 * 1024) {
-    Serial.println("thumbs.bin invalido (tamano)");
-    f.close();
-    return false;
-  }
-  data = (uint8_t *)ps_malloc(sz);
-  if (!data || f.read(data, sz) != sz || memcmp(data, "TPTH", 4) != 0) {
-    Serial.println("thumbs.bin invalido");
-    if (data) { free(data); data = nullptr; }
-    f.close();
-    return false;
-  }
+  uint32_t sz;
+  data = readBlob(f, 2UL * 1024 * 1024, sz);
   f.close();
+  if (!data || memcmp(data, "TPTH", 4) != 0) {
+    Serial.println("thumbs.bin invalido");
+    free(data);
+    data = nullptr;
+    return false;
+  }
   memcpy(&count, data + 4, 2);
   // la tabla de offsets (uno por especie) debe caber entera en lo leido
   if ((uint32_t)6 + 4UL * count > sz) {
@@ -241,7 +296,7 @@ bool sdBegin() {
 #endif
 }
 
-bool SdMon::load(uint8_t dexNum, bool shiny) {
+bool SdMon::load(uint16_t dexNum, bool shiny) {
   unload();
   if (!sdReady) return false;
 

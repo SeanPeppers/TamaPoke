@@ -7,9 +7,13 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from dex_data import DEX, TYPE_ACCENTS, CLASSIC, RARE, LEGENDARY
-from dex_stats import BASE_STATS
-from dex_names import LOCAL_NAMES
+import dex_gens
+import dex_names
+import dex_stats
+from dex_data import DEX, PARENT, TYPE_ACCENTS, CLASSIC, RARE, LEGENDARY
+
+BASE_STATS = {**dex_stats.BASE_STATS, **dex_gens.BASE_STATS}
+LOCAL_NAMES = {**dex_names.LOCAL_NAMES, **dex_gens.LOCAL_NAMES}
 
 
 def rgb565(hexcol):
@@ -18,12 +22,14 @@ def rgb565(hexcol):
 
 
 # bioma de fondo por tipo (la luz la pone la hora real del RTC)
-# 0 PRADERA, 1 PLAYA, 2 BOSQUE, 3 VOLCAN, 4 MONTANA, 5 NIEVE
+# 0 ruta, 1 playa, 2 bosque, 3 volcan, 4 cueva, 5 nieve, 6 torre fantasma,
+# 7 central electrica, 8 ruinas (tools/make_scenes.py)
 TYPE_BIOME = {
     'agua': 1, 'planta': 2, 'bicho': 2, 'fuego': 3,
-    'roca': 4, 'tierra': 4, 'dragon': 1, 'hielo': 5,  # los dragones gen1 (Dratini) viven en el agua
-    'normal': 0, 'electrico': 0, 'lucha': 0, 'veneno': 0,
-    'psiquico': 0, 'fantasma': 0,
+    'roca': 4, 'tierra': 4, 'acero': 4, 'hielo': 5,
+    'normal': 0, 'lucha': 0, 'electrico': 7,
+    'veneno': 6, 'fantasma': 6, 'siniestro': 6,
+    'psiquico': 8, 'dragon': 8,
 }
 
 # excepciones por dex# (el tipo no basta): fosiles marinos roca/agua -> playa
@@ -34,26 +40,26 @@ def main():
     out = []
     out.append("#pragma once\n#include <stdint.h>\n#include \"i18n.h\"  // gLang\n\n")
     out.append("// GENERADO por tools/gen_dex.py desde tools/dex_data.py - no editar\n\n")
-    out.append("#define DEX_COUNT 151\n")
-    out.append("#define DEX_EEVEE 133  // rama al azar: 134/135/136\n\n")
+    out.append(f"#define DEX_COUNT {len(DEX)}\n")
+    out.append("#define DEX_EEVEE 133\n\n")
     out.append(
         "// rareza: 0 = solo por evolucion, 1 = comun, 2 = raro, 3 = legendario\n"
         "enum : uint8_t { R_EVO = 0, R_COMUN, R_RARO, R_LEGENDARIO };\n\n"
         "struct DexEntry {\n"
         "  const char *name;\n"
-        "  uint8_t evolvesTo;    // numero de dex, 0 = forma final\n"
+        "  uint16_t evolvesTo;   // numero de dex (la primera si hay varias ramas), 0 = forma final\n"
+        "  uint16_t evolvesFrom; // numero de dex, 0 = forma base\n"
         "  uint8_t evolveLevel;\n"
         "  uint8_t rarity;       // sale de huevo si > 0\n"
         "  uint16_t accent;      // color RGB565 del tipo para la UI\n"
         "  uint8_t bHp, bAtk, bDef, bSpe;  // base stats reales de gen 1\n"
-        "  uint8_t biome;        // 0 pradera 1 playa 2 bosque 3 volcan 4 montana 5 nieve\n"
+        "  uint8_t biome;        // escena bgN.bin de tools/make_scenes.py\n"
         "};\n\n")
     # formas base = las que no son evolucion de nadie (las ramas de Eevee si lo son)
-    evolved = {evo for *_, evo, _lvl in [(d[4], d[5]) for d in DEX] for evo in [_[0] for _ in [(d[4],) for d in DEX]]}
-    evolved = {d[4] for d in DEX if d[4]} | {135, 136}
+    evolved = set(PARENT)
     rarities = []
     out.append("static const DexEntry DEX_TBL[DEX_COUNT + 1] = {\n")
-    out.append('  { "?", 0, 0, 0, 0x2946, 50, 50, 50, 50, 0 },  // 0: sin usar\n')
+    out.append('  { "?", 0, 0, 0, 0, 0x2946, 50, 50, 50, 50, 0 },  // 0: sin usar\n')
     for num, slug, display, typ, evo, lvl in DEX:
         acc = rgb565(TYPE_ACCENTS[typ])
         if num in evolved:
@@ -67,7 +73,7 @@ def main():
         rarities.append(rar)
         hp, atk, df, spe = BASE_STATS[num]
         bio = BIOME_OVERRIDE.get(num, TYPE_BIOME[typ])
-        out.append(f'  {{ "{display}", {evo}, {lvl}, {rar}, 0x{acc:04X}, {hp}, {atk}, {df}, {spe}, {bio} }},  // {num} {typ}\n')
+        out.append(f'  {{ "{display}", {evo}, {PARENT.get(num, 0)}, {lvl}, {rar}, 0x{acc:04X}, {hp}, {atk}, {df}, {spe}, {bio} }},  // {num} {typ}\n')
     out.append("};\n\n")
 
     # Solo FR y DE tienen nombre propio en gen 1; ES/IT/PT usan el ingles.
@@ -78,7 +84,7 @@ def main():
     for lg in ('fr', 'de', 'ja', 'ko'):
         out.append(f"static const char *const DEX_NAME_{lg.upper()}[DEX_COUNT + 1] = {{\n")
         fila = []
-        for num in range(0, 152):
+        for num in range(0, len(DEX) + 1):
             nm = LOCAL_NAMES.get(num, {}).get(lg)
             fila.append(f'"{nm}"' if nm else 'nullptr')
             if len(fila) == 4:

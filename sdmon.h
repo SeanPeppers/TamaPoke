@@ -12,7 +12,7 @@ struct SdMon {
   uint16_t pal[256];
   uint8_t *data = nullptr;  // frames * w * h indices (0xFF = transparente)
 
-  bool load(uint8_t dexNum, bool shiny = false);
+  bool load(uint16_t dexNum, bool shiny = false);
   void unload();
 };
 
@@ -38,7 +38,7 @@ struct PmdMon {
   uint8_t *blob = nullptr;
   PmdAct acts[PMD_NACTS];
 
-  bool load(uint8_t dexNum, bool shiny = false);
+  bool load(uint16_t dexNum, bool shiny = false);
   void unload();
   bool has(uint8_t a) const { return loaded && a < PMD_NACTS && acts[a].frames > 0; }
 };
@@ -54,6 +54,18 @@ struct SdThumbs {
   const uint8_t *get(int16_t dex) const;  // blob: w,h,palCount,pal[],idx[]
 };
 extern SdThumbs thumbs;
+
+// Pixel-art habitat (bgN.bin, made by tools/make_scenes.py), shown at double size
+enum : uint8_t { SCENE_FIXED = 0, SCENE_LEAF, SCENE_GROUND, SCENE_GLOW };
+struct SceneArt {
+  int8_t biome = -1;  // last one asked for, also when its file is missing
+  uint8_t w = 0, h = 0, colours = 0;
+  uint8_t *blob = nullptr;
+  bool load(uint8_t b);
+  uint16_t colour(uint8_t i) const { return blob[7 + i * 3] | (blob[8 + i * 3] << 8); }
+  uint8_t kind(uint8_t i) const { return blob[9 + i * 3]; }
+  const uint8_t *row(uint8_t y) const { return blob + 7 + colours * 3 + (uint32_t)y * w; }
+};
 
 bool sdBegin();                 // monta la SD (SDMMC 1-bit o SPI segun placa) o LittleFS en flash (1.75C), true si hay almacen
 bool sdSerialCommand(const String &line);  // PUT/LS por USB; true si la maneja

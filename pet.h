@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "clockzone.h"
+#include "dex.h"
 
 // 1 tick = 1 minuto de juego. Baja este valor para probar mas rapido
 // (p. ej. 5000UL = las estadisticas caen 12x mas rapido).
@@ -43,6 +44,19 @@ enum : uint16_t {
 };
 #define MED_COUNT 8
 
+// A Pokemon stored in the box. It is written to NVS as is, so a new layout needs a new key prefix.
+struct __attribute__((packed)) BoxMon {
+  int16_t species;  // 0 = empty slot
+  uint32_t age;
+  char nick[12];
+  uint8_t fullness, joy, energy, hygiene, weight;
+  uint8_t geneAtk, geneDef, geneSpe, trAtk, trDef, trSpe;
+  uint8_t flags, mistakes, bond;
+  uint16_t medals;
+};
+enum : uint8_t { BOX_SHINY = 1, BOX_BERRY = 2, BOX_SAID_BYE = 4 };
+#define BOX_SLOTS 301  // one slot always stays free: taking a Pokemon out stores the current one first
+
 class Pet {
 public:
   // Estadisticas 0..100
@@ -58,15 +72,15 @@ public:
   bool berryKnown = false;  // ya descubrio su baya favorita
   bool shiny = false;       // variante de color rara (se sortea en el huevo)
   uint32_t ageMinutes = 0;
-  int16_t speciesId = -1;      // numero de Pokedex (1-151), -1 = huevo
+  int16_t speciesId = -1;      // numero de Pokedex (1 a DEX_COUNT), -1 = huevo
   int16_t prevSpeciesId = -1;  // para la animacion de evolucion
   uint8_t careMistakes = 0;   // descuidos: cada uno retrasa la evolucion 1 nivel
   bool sleeping = false;
   uint32_t lastSeenEpoch = 0;   // ultima hora RTC vista (para progresion offline)
   uint8_t ceremony = CER_NONE;  // despedida/escapada/liberacion en curso
   uint8_t lastEnd = CER_NONE;   // como acabo la anterior (afecta al huevo)
-  uint8_t dexReg[19] = { 0 };       // pokedex de criados (bitmap 151 bits)
-  uint8_t dexShinyReg[19] = { 0 };  // criados en version shiny
+  uint8_t dexReg[(DEX_COUNT + 7) / 8] = { 0 };       // pokedex de criados (un bit por especie)
+  uint8_t dexShinyReg[(DEX_COUNT + 7) / 8] = { 0 };  // criados en version shiny
   // racha de cuidado diario (del jugador: persiste entre crianzas)
   uint16_t streak = 0, bestStreak = 0;
   uint32_t lastCareDay = 0;
@@ -102,6 +116,16 @@ public:
   void clean();
   void caress();  // tocar al bicho
   void eggTap();  // tocar el huevo: 3 toques y eclosiona
+  // Box: goodbye and release store the Pokemon instead of losing it.
+  uint16_t boxCount() const;
+  bool boxFull() const { return boxCount() >= BOX_SLOTS - 1; }
+  const BoxMon &boxSlot(int i) const { return box[i]; }
+  int boxNth(int n) const;      // slot of the nth stored Pokemon, -1 if there is none
+  bool takeOut(int slot);       // swaps it with the current Pokemon
+  void freeFromBox(int slot);   // lets it go for good
+  bool catchWild(int16_t dex, bool isShiny, uint16_t lvl);  // false: box full, only registered
+  int16_t pickWild(uint16_t lvl) const;
+  bool rollShiny() const;
   void newEgg();   // empezar de cero con un inicial aleatorio
   void release();  // soltar (pulsacion larga + confirmar)
   void syncClock(uint32_t nowEpoch);  // aplica el tiempo transcurrido apagado
@@ -119,7 +143,7 @@ public:
   }
   bool canEvolveNow() const;  // condiciones de evolucion cumplidas (lista)
   void evolve();              // dispara la transformacion (la llama un toque del usuario)
-  bool canFarewellNow() const;  // forma final + 7 dias: lista para despedirse (boton)
+  bool canFarewellNow() const;  // forma final + 3 dias: lista para despedirse (boton)
   bool canRunawayNow() const;   // abandono total 1h: lista para escaparse (boton triste)
   // el usuario decide en un dialogo; "mantener/quedaros" pospone y re-ofrece luego
   bool wantEvolveButton() const { return canEvolveNow() && level() > evoDeclinedLv; }
@@ -140,10 +164,10 @@ public:
     return lv > 999 ? 999 : (uint16_t)lv;
   }
   bool isRegistered(int16_t dex) const {
-    return dex >= 1 && dex <= 151 && (dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
+    return dex >= 1 && dex <= DEX_COUNT && (dexReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   bool isShinyRegistered(int16_t dex) const {
-    return dex >= 1 && dex <= 151 && (dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
+    return dex >= 1 && dex <= DEX_COUNT && (dexShinyReg[(dex - 1) >> 3] & (1 << ((dex - 1) & 7)));
   }
   uint16_t registeredCount() const;
   bool lineHasUnregistered(int16_t base) const;
@@ -174,6 +198,11 @@ public:
 
 private:
   Preferences prefs;
+  BoxMon box[BOX_SLOTS] = {};
+  bool saidBye = false;  // already had its goodbye, which blesses an egg only once
+  bool boxCurrent();
+  void writeSlot(int i);
+  int freeSlot() const;
   uint32_t lastTick = 0;
   uint32_t syncAnchorEpoch = 0, syncAnchorMs = 0;
   bool syncAnchorReady = false;
@@ -202,7 +231,7 @@ private:
   void checkMedals();
   void tick();
   void hatch();
-  void registerSpecies(int16_t dex);
+  void registerSpecies(int16_t dex, bool isShiny);
   void save();
   void load();
   static uint8_t clamp100(int v) { return v < 0 ? 0 : (v > 100 ? 100 : v); }
