@@ -35,6 +35,10 @@ struct PmdMon {
   uint8_t *blob = nullptr;
   PmdAct acts[PMD_NACTS];
 
+  PmdMon() = default;
+  PmdMon(const PmdMon &) = delete;  // it owns blob
+  PmdMon &operator=(const PmdMon &) = delete;
+  ~PmdMon() { unload(); }
   bool load(uint16_t dexNum, bool shiny = false);  // board only, see sdmon.cpp
   bool parse(uint8_t *data, uint32_t size);        // takes ownership of data (from malloc)
   void unload();

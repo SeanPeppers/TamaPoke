@@ -27,7 +27,6 @@ bool Strip::set(size_t i, std::unique_ptr<PmdMon> mon) {
   if (!mon || !mon->has(PMD_IDLE) || i > walkers_.size()) return false;
   if (i == walkers_.size()) walkers_.push_back(std::make_unique<Walker>());
   Walker &w = *walkers_[i];
-  if (w.mon) w.mon->unload();
   w.mon = std::move(mon);
   w.act = PMD_IDLE;
   w.until = now_;

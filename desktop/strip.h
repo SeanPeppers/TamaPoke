@@ -28,9 +28,6 @@ struct Walker {
   uint8_t act = PMD_IDLE;
   uint32_t actT0 = 0, until = 0, heartUntil = 0;
   bool asleep = false, calls = false;
-  ~Walker() {
-    if (mon) mon->unload();
-  }
 };
 
 class Strip {
