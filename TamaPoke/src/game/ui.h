@@ -15,8 +15,9 @@ uint8_t choiceKind = 0;  // decision dialog: 0 none, 1 evolution, 2 farewell
 // BOOT controls and small overlay; all UI/pet changes stay on the loop task.
 BootButton bootButton;
 PwrButton pwrButton;
-ScreenLock screenLock;
-static bool panelSleeping = false;
+ScreenLock screenLock;        // locked: the board is about to turn off
+bool untouchedStart = false;  // PWR started the board and nobody has touched it yet
+uint32_t offSeconds = 0;      // console "OFF <seconds>": it starts again by itself
 
 // ---------- timesync ----------
 // Everything is optional: with no Wi-Fi credentials or paired phone no radio

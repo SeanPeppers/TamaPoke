@@ -28,8 +28,8 @@ constexpr bool thirdReleaseOnly() {
   b.begin(false, 0);
   tap(b, 100);
   tap(b, 300);
-  return !edge(b, true, 500) && !b.update(false, 600) && !b.update(false, 624) && b.update(false, 625) &&
-         !b.update(false, 626);
+  return !edge(b, true, 500) && !b.update(false, 600) && !b.update(false, 609) && b.update(false, 610) &&
+         !b.update(false, 611);
 }
 constexpr bool exactGap() {
   B b;
@@ -90,21 +90,21 @@ constexpr bool bounce() {
   B b;
   b.begin(false, 0);
   b.update(true, 100);
-  b.update(false, 110);
+  b.update(false, 105);
+  b.update(true, 110);
+  b.update(true, 119);
   b.update(true, 120);
-  b.update(true, 144);
-  b.update(true, 145);
   b.update(false, 200);
-  b.update(true, 210);
-  b.update(false, 220);
-  if (b.update(false, 244) || b.update(false, 245)) return false;
+  b.update(true, 205);
+  b.update(false, 210);
+  if (b.update(false, 219) || b.update(false, 220)) return false;
   return !tap(b, 300) && tap(b, 500);
 }
 constexpr bool tinyGlitch() {
   B b;
   b.begin(false, 0);
   b.update(true, 100);
-  b.update(false, 124);
+  b.update(false, 109);
   b.update(false, 150);
   return !tap(b, 200) && !tap(b, 400) && !b.update(false, 900) && !b.active();
 }

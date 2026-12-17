@@ -33,6 +33,19 @@ TEST(ScreenLock, SingleDoubleAndHoldHaveNoAction) {
   CHECK(!tap(b, 2200)); CHECK(!tap(b, 2400));
   CHECK(!b.update(false, 2851)); CHECK(!b.active());
 }
+// Times recorded on the board from someone clicking fast: 18 ms between two of the clicks.
+// The loop reads them all late, after drawing a frame.
+TEST(ScreenLock, QuickClicksReadLateStillCount) {
+  B b; b.begin(false, 0);
+  const uint32_t at[] = {164140, 164232, 164360, 164495, 164513, 164642};
+  bool down = true;
+  for (uint32_t t : at) { CHECK(!b.edge(down, t)); down = !down; }
+  CHECK(b.poll(164700));
+  CHECK(!b.poll(164800)); CHECK(!b.active());
+  // two clicks are still not enough
+  for (uint32_t t : {1000000u, 1000090u, 1000110u, 1000200u}) { CHECK(!b.edge(down, t)); down = !down; }
+  CHECK(!b.poll(1000300)); CHECK(!b.poll(1000600)); CHECK(!b.active());
+}
 TEST(ScreenLock, LateAndBoundaryEdges) {
   B b; b.begin(false, 0);
   CHECK(!tap(b, 100)); CHECK(!tap(b, 550)); CHECK(tap(b, 1000));

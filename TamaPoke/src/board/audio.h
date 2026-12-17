@@ -18,6 +18,7 @@ enum Sfx : uint8_t {
 
 void audioBegin();         // init ES8311 + I2S + amplifier + audio task
 void sfxPlay(uint8_t id);  // queues an effect (does not block the loop)
+void audioEnd();           // codec off, before the board goes to deep sleep
 void audioSetEnabled(bool on);
 bool audioEnabled();
 // settings volume levels (#21): 0 = high (the original one), 1 = medium, 2 = low

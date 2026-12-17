@@ -135,6 +135,7 @@ void handleTouch() {
   }
 
   if (pressed && !wasPressed) {  // gesture starts
+    untouchedStart = false;
     tX0 = tXl = x;
     tY0 = tYl = y;
     tStart = millis();

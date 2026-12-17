@@ -19,6 +19,7 @@
 #include "src/game/sfx.h"
 #include "src/board/bttime.h"
 #include "src/board/nettime.h"
+#include "src/board/deepsleep.h"
 #include "src/board/rtcbat.h"
 #ifndef _WIN32
 #include <poll.h>
@@ -72,6 +73,8 @@ bool batCharging() { return false; }
 int batMillivolts() { return 0; }
 bool batShouldShutdown() { return false; }
 void batPowerOff() {}
+void deepSleep(uint32_t) {}  // the desktop has no PWR button
+bool startedByButton() { return false; }
 bool usbPresent() { return true; }
 bool usbPresentNow() { return true; }
 void pwrSetup() {}
@@ -276,6 +279,7 @@ uint8_t audioVolume() { return volume; }
 void audioSetSleeping(bool sleeping) { soundAsleep = sleeping; }
 bool audioBusy() { return false; }
 void audioSetIdle(bool) {}
+void audioEnd() {}
 
 // ---------- weather: the board's network code asks for it together with the time ----------
 static std::atomic<NetTimeAsync> lookup{NT_IDLE};

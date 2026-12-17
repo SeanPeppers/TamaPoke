@@ -29,6 +29,7 @@
 #include "src/board/power.h"
 #include "src/board/bootbutton.h"
 #include "src/board/screenlock.h"
+#include "src/board/deepsleep.h"
 #include "src/board/trainingcapture.h"
 #include <Preferences.h>
 
@@ -77,7 +78,7 @@ int boxSel = -1;            // box slot in the detail view
 bool boxAskFree = false;    // RELEASE was tapped once
 int16_t galleryDetail = 0;  // dex number in detail view, 0 = grid
 
-bool screenOff = false;  // original 1.75: single PWR; 1.75C: triple-press lock
+bool screenOff = false;  // original 1.75: single PWR; 1.75C: triple press turns the board off
 uint8_t userDim = 0;     // settings brightness level (power.h): 0 high, 1 medium, 2 low
 bool cardOpen = false;   // pet info card (vertical swipe)
 bool kbOpen = false;     // keyboard to rename the pet
@@ -287,13 +288,13 @@ void setup() {
 
   pinMode(BOOT_BUTTON_PIN, INPUT_PULLUP);
   bootButton.begin(digitalRead(BOOT_BUTTON_PIN) == LOW, millis());
-  pwrButton.begin(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis());
-  Serial.println(
-      "PWR GPIO3 active high: triple=lock/unlock gap=350ms tap<600ms debounce=25ms; hold 4s=hardware off");
+  beginPwrButton();
+  Serial.println("PWR GPIO3 active high: triple=off gap=350ms tap<600ms debounce=10ms; hold 4s=hardware off");
   Serial.println("BOOT GPIO0 ready: debounce=25ms single=mute");
   trainingCaptureReady = touchOk && trainingCapture.begin(readTrainingTouch);
   if (!trainingCaptureReady) Serial.println("Strength training: touch capture unavailable");
   lastInteract = millis();
+  untouchedStart = startedByButton();
 }
 
 // loads/unloads the SD sprite when the species changes
@@ -349,8 +350,7 @@ void loop() {
   pollManualTimeSync();
   now = millis();  // a manual NTP may have waited (with bounded timeouts)
   ensureMon();
-  updateScreenLock(now);
-  now = millis();  // panel sleep/wake commands include controller settling delays
+  finishTurningOff(now);
 
   updateBrightness(now);
 

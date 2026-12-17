@@ -5,7 +5,7 @@
 // only three completed short presses count; single/double/held presses do nothing.
 class PwrButton {
  public:
-  static constexpr uint32_t DEBOUNCE_MS = 25;
+  static constexpr uint32_t DEBOUNCE_MS = 10;  // quick clicks leave only 18 ms between them
   static constexpr uint32_t GAP_MS = 350;
   static constexpr uint32_t TAP_MS = 600;
 
@@ -16,6 +16,13 @@ class PwrButton {
     count_ = 0;
   }
   constexpr bool active() const { return raw_ || stable_ || count_; }
+
+  // A change that an interrupt noticed, with its time: no click is lost while the loop draws.
+  constexpr bool edge(bool pressed, uint32_t at) {
+    bool fired = update(raw_, at);  // what came before lasted until now
+    return update(pressed, at) || fired;
+  }
+  constexpr bool poll(uint32_t now) { return update(raw_, now); }
 
   constexpr bool update(bool pressed, uint32_t now) {
     if (pressed != raw_) {
