@@ -1,4 +1,4 @@
-// Puts the strip over the other windows on Windows, just above the taskbar.
+// Puts the game over the other windows on Windows; the Pokemon stands on the taskbar.
 // Windows sends clicks on fully transparent pixels to the window below by itself.
 #define UNICODE
 #define NOMINMAX
@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <mmsystem.h>
+#include <shellapi.h>
 #include <wininet.h>
 #include <stdlib.h>
 #include <time.h>
@@ -13,8 +14,28 @@
 #include "platform.h"
 
 namespace {
-const UINT FRAME_MS = 50, GAME_FRAME_MS = 20;  // with the game closed and open
+const UINT FRAME_MS = 50, GAME_FRAME_MS = 20;  // at rest, and while playing or dragging
 const int ZOOM = 2;                            // screen pixels for one sprite pixel at 100 % scale
+
+const UINT TRAY_MESSAGE = WM_APP;
+NOTIFYICONDATAW tray = {};  // the icon next to the clock, which Windows needs for notifications
+
+// A film, a game or a presentation fills the screen: the overlay would be in the way. A
+// maximized window does not count; those have a title bar.
+bool somethingFullScreen() {
+  HWND front = GetForegroundWindow();
+  wchar_t type[32] = L"";
+  RECT r;
+  MONITORINFO screen = {};
+  screen.cbSize = sizeof(screen);
+  if (!front || !GetWindowRect(front, &r) || !GetClassNameW(front, type, 32)) return false;
+  if (!wcscmp(type, L"Progman") || !wcscmp(type, L"WorkerW")) return false;  // the desktop itself
+  if ((GetWindowLongW(front, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
+  HMONITOR primary = MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  return MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) == primary && GetMonitorInfoW(primary, &screen) &&
+         r.left <= screen.rcMonitor.left && r.top <= screen.rcMonitor.top &&
+         r.right >= screen.rcMonitor.right && r.bottom >= screen.rcMonitor.bottom;
+}
 
 struct App {
   explicit App(uint32_t seed) : desktop(seed) {}
@@ -23,8 +44,8 @@ struct App {
   HBITMAP bitmap = nullptr;
   uint32_t *px = nullptr;
   POINT at = {};
-  int height = 0;
-  bool gameTimer = false;
+  std::vector<Rect> drawn;  // to erase before the next picture
+  bool busy = false, redraw = true;
 };
 App *app = nullptr;
 
@@ -32,10 +53,9 @@ bool place(HWND window) {
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
   int dpi = (int)GetDpiForWindow(window);
-  app->desktop.resize(work.right - work.left, MulDiv(ZOOM, dpi, 96), dpi / 96);
+  app->desktop.resize(work.right - work.left, work.bottom - work.top, MulDiv(ZOOM, dpi, 96), dpi / 96);
   int w = app->desktop.width(), h = app->desktop.height();
-  app->at = {work.left, work.bottom - h};
-  app->height = h;
+  app->at = {work.left, work.top};
 
   BITMAPINFO info = {};
   info.bmiHeader.biSize = sizeof(info.bmiHeader);
@@ -50,25 +70,33 @@ bool place(HWND window) {
   if (app->bitmap) DeleteObject(app->bitmap);
   app->bitmap = fresh;
   app->px = (uint32_t *)px;
+  app->drawn.clear();
+  app->redraw = true;
   return true;
 }
 
 void paint(HWND window) {
-  bool changed = app->desktop.step(GetTickCount());
-  if (app->desktop.height() != app->height) {
-    if (!place(window)) {
-      DestroyWindow(window);
-      return;
-    }
-    changed = true;
+  if (app->desktop.step(GetTickCount())) app->redraw = true;
+  if (app->desktop.isBusy() != app->busy) {
+    app->busy = app->desktop.isBusy();
+    SetTimer(window, 1, app->busy ? GAME_FRAME_MS : FRAME_MS, nullptr);
   }
-  if (app->desktop.gameOpen() != app->gameTimer) {
-    app->gameTimer = app->desktop.gameOpen();
-    SetTimer(window, 1, app->gameTimer ? GAME_FRAME_MS : FRAME_MS, nullptr);
+  static uint32_t lookedAt = 0;
+  if (GetTickCount() - lookedAt > 1000) {
+    lookedAt = GetTickCount();
+    bool hide = somethingFullScreen();
+    if (hide == (IsWindowVisible(window) != 0)) ShowWindow(window, hide ? SW_HIDE : SW_SHOWNOACTIVATE);
   }
-  if (!changed) return;
-  app->desktop.draw(app->px);
-  SIZE size = {app->desktop.width(), app->desktop.height()};
+  if (app->desktop.wantsToQuit()) {
+    DestroyWindow(window);
+    return;
+  }
+  if (!app->redraw) return;
+  app->redraw = false;
+  Picture picture = {app->px, app->desktop.width(), app->desktop.height()};
+  for (const Rect &r : app->drawn) picture.fill(r, 0);
+  app->drawn = app->desktop.draw(app->px);
+  SIZE size = {picture.w, picture.h};
   POINT from = {0, 0};
   BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
   UpdateLayeredWindow(window, nullptr, &app->at, &size, app->dc, &from, 0, &blend, ULW_ALPHA);
@@ -85,9 +113,9 @@ LRESULT CALLBACK onMessage(HWND window, UINT message, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE: app->desktop.move(x, y); return 0;
     case WM_LBUTTONUP: ReleaseCapture(); return 0;
     case WM_CAPTURECHANGED: app->desktop.release(); return 0;
-    case WM_RBUTTONUP:
-      app->desktop.rightClick(x, y);
-      if (app->desktop.wantsToQuit()) DestroyWindow(window);
+    case WM_RBUTTONUP: app->desktop.rightClick(x, y); return 0;
+    case TRAY_MESSAGE:  // a click on the icon or on a notification
+      if (lp == WM_LBUTTONUP || lp == NIN_BALLOONUSERCLICK) app->desktop.openGame();
       return 0;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;  // keeps the keyboard in the user's window
     case WM_DPICHANGED:
@@ -98,7 +126,10 @@ LRESULT CALLBACK onMessage(HWND window, UINT message, WPARAM wp, LPARAM lp) {
     case WM_ENDSESSION:  // Windows is shutting down
       if (wp) app->desktop.end();
       return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_DESTROY:
+      Shell_NotifyIconW(NIM_DELETE, &tray);
+      PostQuitMessage(0);
+      return 0;
   }
   return DefWindowProcW(window, message, wp, lp);
 }
@@ -120,6 +151,16 @@ void playWav(const std::vector<uint8_t> &wav) {
   PlaySoundW(nullptr, nullptr, 0);
   playing = wav;
   PlaySoundW((LPCWSTR)playing.data(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
+
+void notify(const std::string &title, const std::string &text) {
+  auto copy = [](const std::string &from, wchar_t *to, int cap) {
+    to[MultiByteToWideChar(CP_UTF8, 0, from.c_str(), -1, to, cap) ? cap - 1 : 0] = 0;
+  };
+  tray.uFlags = NIF_INFO;
+  copy(title, tray.szInfoTitle, ARRAYSIZE(tray.szInfoTitle));
+  copy(text, tray.szInfo, ARRAYSIZE(tray.szInfo));
+  Shell_NotifyIconW(NIM_MODIFY, &tray);
 }
 
 bool httpsGet(const char *url, char *buf, size_t cap) {
@@ -165,7 +206,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   type.lpfnWndProc = onMessage;
   type.hInstance = instance;
   type.hCursor = LoadCursor(nullptr, IDC_HAND);
-  type.lpszClassName = L"TamaPokeStrip";
+  type.lpszClassName = L"TamaPoke";
   RegisterClassW(&type);
   HWND window =
       CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, type.lpszClassName,
@@ -174,6 +215,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   if (!window || !app->dc || !place(window)) return fail(L"Could not open the overlay.");
   ShowWindow(window, SW_SHOWNOACTIVATE);  // a layered window stays invisible until it is painted
   SetTimer(window, 1, FRAME_MS, nullptr);
+  tray.cbSize = sizeof(tray);
+  tray.hWnd = window;
+  tray.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+  tray.uCallbackMessage = TRAY_MESSAGE;
+  tray.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+  wcscpy(tray.szTip, L"TamaPoke");
+  Shell_NotifyIconW(NIM_ADD, &tray);
 
   MSG message;
   while (GetMessageW(&message, nullptr, 0, 0) > 0) DispatchMessageW(&message);

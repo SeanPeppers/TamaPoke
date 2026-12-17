@@ -42,4 +42,5 @@ bool gNight = false;  // real night (by hour) or sleeping: set by render()
 // ---------- functions the Arduino builder does not declare by itself ----------
 void drawGameScene();
 void startTimePairing();
+void cycleSound();
 void drawLangPill(int x, int y, int w = LANG_PILL_W, int h = LANG_PILL_H);

@@ -1,4 +1,4 @@
-// Puts the strip over the other windows on Wayland desktops that have wlr-layer-shell
+// Puts the game over the other windows on Wayland desktops that have wlr-layer-shell
 // (Hyprland, KDE, Sway). GNOME does not have it.
 #include <errno.h>
 #include <fcntl.h>
@@ -21,13 +21,14 @@
 #include "platform.h"
 
 namespace {
-const int FRAME_MS = 50, GAME_FRAME_MS = 20;  // with the game closed and open
+const int FRAME_MS = 50, GAME_FRAME_MS = 20;  // at rest, and while playing or dragging
 const int ZOOM = 2;                           // screen pixels for one sprite pixel at 100 % scale
 const uint32_t LEFT_BUTTON = 0x110, RIGHT_BUTTON = 0x111;
 
 struct Buffer {
   wl_buffer *wl = nullptr;
   uint32_t *px = nullptr;
+  std::vector<Rect> drawn;  // to erase before the next picture
   size_t bytes = 0;
   bool busy = false;
 };
@@ -48,7 +49,7 @@ struct App {
   Buffer buffers[2];
   double scale = 1;
   int logicalW = 0, logicalH = 0;
-  int askedHeight = 0;  // in screen pixels
+  std::vector<Rect> onScreen;
   double mouseX = 0, mouseY = 0;
   bool frameWanted = true, redraw = true;
   std::atomic<bool> running{true};
@@ -60,7 +61,10 @@ uint32_t nowMs() {
   return (uint32_t)(t.tv_sec * 1000 + t.tv_nsec / 1000000);
 }
 
-void resizeDesktop(App &a, int width) { a.desktop.resize(width, (int)lround(ZOOM * a.scale), (int)a.scale); }
+void resizeDesktop(App &a) {
+  a.desktop.resize((int)lround(a.logicalW * a.scale), (int)lround(a.logicalH * a.scale),
+                   (int)lround(ZOOM * a.scale), (int)a.scale);
+}
 
 void dropBuffers(App &a) {
   for (Buffer &b : a.buffers) {
@@ -75,7 +79,7 @@ const wl_buffer_listener BUFFER_EVENTS = {[](void *d, wl_buffer *) { ((Buffer *)
 bool makeBuffer(App &a, Buffer &b) {
   int w = a.desktop.width(), h = a.desktop.height();
   b.bytes = (size_t)w * h * 4;
-  int fd = memfd_create("tamastrip", MFD_CLOEXEC);
+  int fd = memfd_create("tamapoke", MFD_CLOEXEC);
   if (fd < 0) return false;
   void *map = ftruncate(fd, (off_t)b.bytes) == 0
                   ? mmap(nullptr, b.bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
@@ -93,14 +97,6 @@ bool makeBuffer(App &a, Buffer &b) {
   return true;
 }
 
-// The system decides the width; the height depends on the Pokemon and the screen's scale.
-void askForSize(App &a) {
-  resizeDesktop(a, a.desktop.width());
-  a.askedHeight = a.desktop.height();
-  zwlr_layer_surface_v1_set_size(a.layer, 0, (uint32_t)ceil(a.askedHeight / a.scale));
-  wl_surface_commit(a.surface);
-}
-
 const wl_callback_listener FRAME_EVENTS = {[](void *d, wl_callback *cb, uint32_t) {
   wl_callback_destroy(cb);
   ((App *)d)->frameWanted = true;
@@ -109,10 +105,6 @@ const wl_callback_listener FRAME_EVENTS = {[](void *d, wl_callback *cb, uint32_t
 void paint(App &a) {
   // The game goes on while it is hidden, when the system asks for no frames.
   if (a.desktop.step(nowMs())) a.redraw = true;
-  if (a.desktop.height() != a.askedHeight) {
-    a.logicalW = 0;  // nothing to draw on until the answer comes
-    askForSize(a);
-  }
   if (!a.logicalW || !a.frameWanted || !a.redraw) return;
   Buffer *b = !a.buffers[0].busy ? &a.buffers[0] : !a.buffers[1].busy ? &a.buffers[1] : nullptr;
   if (!b) return;
@@ -121,7 +113,9 @@ void paint(App &a) {
     a.running = false;
     return;
   }
-  a.desktop.draw(b->px);
+  Picture picture = {b->px, a.desktop.width(), a.desktop.height()};
+  for (const Rect &r : b->drawn) picture.fill(r, 0);
+  b->drawn = a.desktop.draw(b->px);
   // The rest of the clicks go to the window below.
   wl_region *region = wl_compositor_create_region(a.compositor);
   for (const Rect &r : a.desktop.solid())
@@ -131,7 +125,9 @@ void paint(App &a) {
   wl_region_destroy(region);
   wp_viewport_set_destination(a.viewport, a.logicalW, a.logicalH);
   wl_surface_attach(a.surface, b->wl, 0, 0);
-  wl_surface_damage_buffer(a.surface, 0, 0, INT32_MAX, INT32_MAX);
+  for (auto *changed : {&a.onScreen, &b->drawn})
+    for (const Rect &r : *changed) wl_surface_damage_buffer(a.surface, r.x, r.y, r.w, r.h);
+  a.onScreen = b->drawn;
   wl_callback_add_listener(wl_surface_frame(a.surface), &FRAME_EVENTS, &a);
   wl_surface_commit(a.surface);
   b->busy = true;
@@ -145,7 +141,7 @@ const zwlr_layer_surface_v1_listener LAYER_EVENTS = {
       a.logicalW = (int)w;
       a.logicalH = (int)h;
       dropBuffers(a);
-      resizeDesktop(a, (int)lround(w * a.scale));
+      resizeDesktop(a);
       a.redraw = true;
     },
     [](void *d, zwlr_layer_surface_v1 *) { ((App *)d)->running = false; }};
@@ -154,12 +150,10 @@ const wp_fractional_scale_v1_listener SCALE_EVENTS = {
     [](void *d, wp_fractional_scale_v1 *, uint32_t scale120) {
       App &a = *(App *)d;
       a.scale = scale120 / 120.0;
-      if (a.logicalW) {
-        dropBuffers(a);
-        resizeDesktop(a, (int)lround(a.logicalW * a.scale));
-        a.redraw = true;
-      }
-      askForSize(a);
+      if (!a.logicalW) return;
+      dropBuffers(a);
+      resizeDesktop(a);
+      a.redraw = true;
     }};
 
 void mouseAt(App &a, wl_fixed_t x, wl_fixed_t y) {
@@ -249,6 +243,17 @@ void playWav(const std::vector<uint8_t> &wav) {
   close(fd);
 }
 
+void notify(const std::string &title, const std::string &text) {
+  const char *t = title.c_str(), *b = text.c_str();
+  if (fork() != 0) return;
+  execlp("notify-send", "notify-send", "-a", "TamaPoke", t, b, nullptr);
+  // Not everyone has it, but systemd's tool can ask for the same.
+  execlp("busctl", "busctl", "--user", "--quiet", "call", "org.freedesktop.Notifications",
+         "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify", "susssasa{sv}i",
+         "TamaPoke", "0", "", t, b, "0", "0", "-1", nullptr);
+  _exit(1);
+}
+
 bool httpsGet(const char *url, char *buf, size_t cap) {
   int ends[2];
   if (pipe2(ends, O_CLOEXEC) != 0) return false;
@@ -321,9 +326,9 @@ int main() {
   app.layer = zwlr_layer_shell_v1_get_layer_surface(app.shell, app.surface, nullptr,
                                                     ZWLR_LAYER_SHELL_V1_LAYER_TOP, "tamapoke");
   zwlr_layer_surface_v1_add_listener(app.layer, &LAYER_EVENTS, &app);
-  zwlr_layer_surface_v1_set_anchor(app.layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
-                                                  ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
-                                                  ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+  zwlr_layer_surface_v1_set_anchor(
+      app.layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
+                     ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
   if (app.scales)
     wp_fractional_scale_v1_add_listener(
         wp_fractional_scale_manager_v1_get_fractional_scale(app.scales, app.surface), &SCALE_EVENTS, &app);
@@ -331,7 +336,7 @@ int main() {
     fprintf(stderr, "Cannot use the save in %s\n", saveFolder().c_str());
     return 1;
   }
-  askForSize(app);
+  wl_surface_commit(app.surface);  // asks for a size: between the edges, without the bars
   static App *stopping = &app;
   for (int s : {SIGINT, SIGTERM, SIGHUP}) signal(s, [](int) { stopping->running = false; });
 
@@ -339,7 +344,7 @@ int main() {
     while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
     wl_display_flush(display);
     pollfd p = {wl_display_get_fd(display), POLLIN, 0};
-    int wait = app.desktop.gameOpen() ? GAME_FRAME_MS : FRAME_MS;
+    int wait = app.desktop.isBusy() ? GAME_FRAME_MS : FRAME_MS;
     if (poll(&p, 1, wait) > 0)
       wl_display_read_events(display);
     else

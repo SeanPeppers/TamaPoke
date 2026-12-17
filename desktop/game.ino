@@ -5,6 +5,7 @@ static bool desktopOpen = false;
 
 void gameBegin() {
   setup();
+  loadDesktopSettings();
   quietSync = true;  // no "Time OK" message: here it only looks up the weather
 }
 
@@ -41,22 +42,27 @@ void gameTick() {
 }
 
 bool gameIsNew() { return pet.awaitingStarter(); }
-bool gamePetAsleep() { return pet.sleeping; }
 
-bool gamePetNeedsYou() {
-  if (pet.isEgg() || pet.sleeping || pet.ceremony) return false;
-  return pet.mood() == MOOD_SAD || pet.poops || pet.wantEvolveButton() || pet.canRunawayNow() ||
-         pet.wantFarewellButton();
+static const char *petNeed() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony) return "";
+  if (pet.canRunawayNow()) return "is about to run away";
+  if (pet.fullness < 25) return "is hungry";
+  if (pet.poops) return "made a mess";
+  if (pet.hygiene < 25) return "needs a bath";
+  if (pet.energy < 25) return "is exhausted";
+  if (pet.joy < 25) return "is sad";
+  if (pet.wantEvolveButton()) return "is ready to evolve";
+  if (pet.wantFarewellButton()) return "wants to say goodbye";
+  return "";
 }
 
-std::vector<TeamMember> gameTeam() {
-  const size_t MAX_TEAM = 6;
-  std::vector<TeamMember> team = {{pet.isEgg() ? (int16_t)0 : pet.speciesId, pet.shiny}};
-  for (int n = pet.boxCount() - 1; n >= 0 && team.size() < MAX_TEAM; n--) {
-    const BoxMon &m = pet.boxSlot(pet.boxNth(n));
-    team.push_back({m.species, (m.flags & BOX_SHINY) != 0});
-  }
-  return team;
+GamePet gamePet() {
+  bool egg = pet.isEgg();
+  return {egg ? (int16_t)0 : pet.speciesId, pet.shiny, pet.sleeping,
+          egg           ? "Egg"
+          : pet.nick[0] ? pet.nick
+                        : dexName(pet.speciesId),
+          petNeed()};
 }
 
 const uint16_t *gamePixels() { return gfx->getFramebuffer(); }

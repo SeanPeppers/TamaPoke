@@ -1,0 +1,66 @@
+# The desktop game. A tag like desktop-3 publishes it: git tag desktop-3 && git push origin desktop-3
+name: Desktop
+
+on:
+  push:
+    tags: ["desktop-*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Libraries
+        run: |
+          git clone -q --depth 1 -b v1.7.0 https://github.com/moononournation/Arduino_GFX libraries/GFX_Library_for_Arduino
+          git clone -q --depth 1 -b 2.36.19 https://github.com/olikraus/U8g2_Arduino libraries/U8g2
+      - name: Build
+        run: nix-shell desktop/shell.nix --run desktop/build.sh
+        env:
+          ARDUINO_LIBRARIES: ${{ github.workspace }}/libraries
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: |
+            out/desktop/TamaPoke.exe
+            out/desktop/TamaPoke-linux.tar.gz
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+      - name: Play it on a real Windows
+        run: desktop/test_windows.ps1 ./TamaPoke.exe pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-pictures
+          path: pictures
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+      - run: >
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "TamaPoke for Windows and Linux ($GITHUB_REF_NAME)"
+          --generate-notes TamaPoke.exe TamaPoke-linux.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}

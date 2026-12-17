@@ -66,7 +66,7 @@ void rtcSetEpoch(uint32_t e) {
 bool batBegin() { return true; }
 void pmuEnablePanel() {}
 void batSetPollMs(uint32_t) {}
-int batPercent() { return 100; }
+int batPercent() { return -1; }  // the computer shows its own
 bool batCharging() { return false; }
 int batMillivolts() { return 0; }
 bool batShouldShutdown() { return false; }
