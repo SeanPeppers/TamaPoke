@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <memory>
 #include <random>
-#include "../pmdmon.h"
+#include "src/game/pmdmon.h"
 
 // The Pokemon that walks along the bottom of the screen: what it does and how it looks.
 // Nothing here depends on the system or on the game.

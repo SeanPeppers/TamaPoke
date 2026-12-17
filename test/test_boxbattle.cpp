@@ -1,8 +1,8 @@
 // Box (pet.cpp) and wild battles (battle.h).
 #include "framework.h"
 #include "shim/Arduino.h"
-#include "../pet.h"
-#include "../battle.h"
+#include "src/game/pet.h"
+#include "src/game/battle.h"
 
 static void makePet(Pet &p, int16_t dex) {
   mockNvsReset();

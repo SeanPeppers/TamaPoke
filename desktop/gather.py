@@ -11,8 +11,9 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-main = root / "TamaPoke.ino"
-files = [main, *sorted(f for f in root.glob("*.ino") if f not in (main, root / "clock.ino"))]
+sketch = root / "TamaPoke"
+main = sketch / "TamaPoke.ino"
+files = [main, *sorted(f for f in sketch.glob("*.ino") if f not in (main, sketch / "clock.ino"))]
 files += [root / "desktop" / "settings.ino", root / "desktop" / "game.ino"]
 FUNCTION = re.compile(
     r"^((?:static )?(?:inline )?(?:const )?[A-Za-z_][\w:<>]*[ *&]+[*&]?)(\w+)\(([^;{}]*)\) \{", re.M

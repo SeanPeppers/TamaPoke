@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "../bootbutton.h"
+#include "src/board/bootbutton.h"
 
 using B = BootButton;
 static B::Action edge(B &b, bool down, uint32_t t) {

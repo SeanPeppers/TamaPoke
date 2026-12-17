@@ -1,7 +1,7 @@
 #include "framework.h"
-#include "../screenlock.h"
-#include "../power.h"
-#include "../bootbutton.h"
+#include "src/board/screenlock.h"
+#include "src/board/power.h"
+#include "src/board/bootbutton.h"
 
 using B = PwrButton;
 static bool edge(B &b, bool down, uint32_t t) {

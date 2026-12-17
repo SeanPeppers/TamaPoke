@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "../trainingtouch.h"
+#include "src/game/trainingtouch.h"
 using T = TrainingTouch;
 TEST(TrainingTouch, OneHundredRapidTapsNoRepeatWhileHeld) {
   T t;

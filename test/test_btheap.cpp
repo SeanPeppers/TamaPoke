@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "../btheap.h"
+#include "src/board/btheap.h"
 
 // Heap bookkeeping for Bluetooth sessions (the NimBLE glue is in bttime.cpp).
 
