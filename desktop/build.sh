@@ -36,7 +36,7 @@ protocol fractional-scale-v1 "$WAYLAND_PROTOCOLS/staging/fractional-scale/fracti
 protocol xdg-shell "$WAYLAND_PROTOCOLS/stable/xdg-shell/xdg-shell.xml"  # wlr-layer-shell refers to it
 
 # ---------- the programs ----------
-ours=("$gen/game.cpp" desktop/{desktop,walker,host}.cpp
+ours=("$gen/game.cpp" desktop/{desktop,walker,host,update}.cpp
   TamaPoke/src/game/{pet,pmdmon,sdmon,i18n,clockzone,trainingtouch}.cpp
   TamaPoke/src/board/{screenlock,bootbutton,trainingcapture}.cpp)
 theirs=("$MINIZ/miniz_tinfl.c" "$gen/fonts.c" "$GFX"/src/{Arduino_GFX,Arduino_G,Arduino_DataBus}.cpp
@@ -74,4 +74,5 @@ build "$WINDOWS" "$out/TamaPoke.exe" desktop/overlay_win32.cpp "${mcf[@]}" \
 
 # A download loses the permission to run; inside a tar it does not.
 tar -czf "$out/TamaPoke-linux.tar.gz" -C "$out" TamaPoke -C "$PWD" LICENSE CREDITS.md
+cp "$out/TamaPoke" "$out/TamaPoke-linux"  # what the program downloads to update itself
 ls -l "$out"

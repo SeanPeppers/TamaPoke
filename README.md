@@ -70,12 +70,16 @@ It's the same game as on the board.
 | Click your Pokemon | open the game, with it inside; the mouse works like a finger |
 | Hold your Pokemon | carry it somewhere else |
 | Hold the dark edge of the game | move the game |
-| Press the red cross, or right-click the game | close it |
+| Press the red cross, or right-click the game | put it away; your Pokemon goes back to walking |
 | Swipe down in the game | settings: sound, alerts, size, language, quit |
-| Right-click your Pokemon | quit (the game saves by itself) |
+| Press the power button, or right-click your Pokemon | stop the program; it saves first |
 
 When your Pokemon needs you, a yellow `!` appears over it and you get a notification. Clicks
 anywhere else go to the window below.
+
+When there is a new version, the game tells you. Swipe down and click **Update**: it downloads the
+new file, starts again and keeps your save. To copy or back up the save yourself, it is in
+`%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.
 
 Time keeps passing while the game is closed. The computer and the board have separate saves;
 the computer's is in `%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.

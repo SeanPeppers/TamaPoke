@@ -13,6 +13,7 @@
 #include "TouchDrvCSTXXX.hpp"
 #include "game.h"
 #include "platform.h"
+#include "update.h"
 #include "src/board/pin_config.h"
 #include "src/board/audio.h"
 #include "src/game/sfx.h"
@@ -49,7 +50,7 @@ static uint32_t localEpoch() {
   static uint32_t zoneAt = 0;
   // It changes twice a year, or on a trip. Not during a lookup: it changes TZ for a moment, and
   // that thread starts another program.
-  if (!zoneAt || (millis() - zoneAt > 600000 && !netTimeBusy())) {
+  if (!zoneAt || (millis() - zoneAt > 600000 && !netTimeBusy() && !updateBusy())) {
     zone = localTimeOffset();
     zoneAt = millis() | 1;
   }
@@ -145,8 +146,8 @@ bool hostLoadSave() {
   return !error;
 }
 
-void hostSaveFlush() {
-  if (!saveChanged) return;
+bool hostSaveFlush() {
+  if (!saveChanged) return true;
   std::string text = SAVE_MAGIC;
   auto add = [&text](const std::string &s) {
     uint32_t n = (uint32_t)s.size();
@@ -163,11 +164,18 @@ void hostSaveFlush() {
     std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
     out.write(text.data(), (std::streamsize)text.size());
     out.flush();
-    if (!out) return;  // disk full: tries again on the next call
+    if (!out) return false;  // disk full: tries again on the next call
   }
   std::error_code error;
   std::filesystem::rename(fresh, savePath(), error);
   if (!error) saveChanged = false;
+  return !error;
+}
+
+void hostSaveBackup() {
+  std::error_code error;  // without a backup, the update goes on
+  std::filesystem::copy_file(savePath(), saveFolder() / "save-before-update.bin",
+                             std::filesystem::copy_options::overwrite_existing, error);
 }
 
 const std::string *Preferences::find(const char *key) const {
@@ -280,7 +288,8 @@ bool netTimeStartAsync() {
   if (netTimeBusy()) return false;
   lookup = NT_RUNNING;
   std::thread([] {
-    lastWeather = fetchWeather(httpsGet);
+    lastWeather =
+        fetchWeather([](const char *url, char *buf, size_t cap) { return httpsGet(url, buf, cap, 10); });
     lookup = NT_OK;
   }).detach();
   return true;

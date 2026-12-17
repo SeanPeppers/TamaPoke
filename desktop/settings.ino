@@ -8,7 +8,7 @@ static bool quitAsked = false;
 
 enum DesktopRow { ROW_SOUND, ROW_ALERTS, ROW_SIZE, ROW_LANGUAGE, ROWS };
 static const int ROW_X = 93, ROW_W = 280, ROW_Y = 96, ROW_H = 48, ROW_STEP = 56;
-static const int QUIT_X = 153, QUIT_W = 160, QUIT_Y = 336;
+static const int QUIT_W = 132, QUIT_Y = 336;
 
 static void loadDesktopSettings() {
   Preferences p;
@@ -25,6 +25,25 @@ static void saveDesktopSettings() {
 
 GameSettings gameSettings() { return desktopSettings; }
 bool gameWantsToQuit() { return quitAsked; }
+
+// "Quit" is in the middle, or on the right when there is an update.
+static int quitX() { return updateState() == UPDATE_NONE ? CX - QUIT_W / 2 : ROW_X + ROW_W - QUIT_W; }
+
+static const char *updateLabel() {
+  switch (updateState()) {
+    case UPDATE_AVAILABLE: return "UPDATE";
+    case UPDATE_FAILED: return "TRY AGAIN";
+    default: return "WAIT...";
+  }
+}
+
+static void drawSettingsButton(int x, const char *label, uint16_t colour) {
+  gfx->drawRoundRect(x, QUIT_Y, QUIT_W, ROW_H, 12, colour);
+  setSize(2);
+  gfx->setTextColor(MENU_INK);
+  setCur(x + (QUIT_W - textW(label, 2)) / 2, QUIT_Y + 17);
+  printT(label);
+}
 
 void openClock() { clockOpen = true; }
 
@@ -52,11 +71,9 @@ void renderClock() {
   drawSettingsRow(ROW_ALERTS, "ALERTS", desktopSettings.alerts ? "ON" : "OFF");
   drawSettingsRow(ROW_SIZE, "SIZE", SIZE_NAMES[desktopSettings.size]);
   drawSettingsRow(ROW_LANGUAGE, "LANGUAGE", LANG_CODES[gLang]);
-  gfx->drawRoundRect(QUIT_X, QUIT_Y, QUIT_W, ROW_H, 12, UI_BAR_BAD);
-  gfx->setTextColor(MENU_INK);
-  setCur(centerX("QUIT", 2), QUIT_Y + 17);
-  printT("QUIT");
-  const char *const about[] = {"TamaPoke for desktop " DESKTOP_VERSION, "Original game: Quique Tortosa",
+  drawSettingsButton(quitX(), "QUIT", UI_BAR_BAD);
+  if (updateState() != UPDATE_NONE) drawSettingsButton(ROW_X, updateLabel(), UI_BAR_OK);
+  const char *const about[] = {"TamaPoke " DESKTOP_VERSION, "Original game: Quique Tortosa",
                                "Sprites: PMD SpriteCollab, CC BY-NC"};
   gfx->setTextColor(MENU_DIM);
   setSize(1);
@@ -68,8 +85,11 @@ void renderClock() {
 }
 
 void clockTap(int16_t x, int16_t y) {
-  if (x >= QUIT_X && x < QUIT_X + QUIT_W && y >= QUIT_Y && y < QUIT_Y + ROW_H) {
-    quitAsked = true;
+  if (y >= QUIT_Y && y < QUIT_Y + ROW_H) {
+    if (x >= quitX() && x < quitX() + QUIT_W)
+      quitAsked = true;
+    else if (updateState() != UPDATE_NONE && x >= ROW_X && x < ROW_X + QUIT_W)
+      updateInstall();
     return;
   }
   if (x < ROW_X || x >= ROW_X + ROW_W || y < ROW_Y || (y - ROW_Y) % ROW_STEP >= ROW_H) return;

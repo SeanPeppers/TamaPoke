@@ -3,6 +3,7 @@
 #include <vector>
 #include "alerts.h"
 #include "game.h"
+#include "update.h"
 #include "walker.h"
 
 // The whole desktop program except for the window: your Pokemon at the bottom of the
@@ -32,16 +33,21 @@ class Desktop {
     if (!open_) setOpen(true);
   }
   void rightClick(int x, int y);  // closes the game, or the program from a Pokemon
-  bool wantsToQuit() const { return quit_ || gameWantsToQuit(); }
+  bool wantsToQuit() const { return quit_ || gameWantsToQuit() || wantsToRestart(); }
+  bool wantsToRestart() const {
+    return updateState() == UPDATE_READY && hostSaveFlush();
+  }  // into the new version
 
  private:
-  enum Grab { NOTHING, GAME, CLOSE, EDGE, POKEMON };
+  enum Grab { NOTHING, GAME, CLOSE, QUIT, EDGE, POKEMON };
   void updatePet();
   void drag(uint32_t now);
   void setOpen(bool open);
   int panelSize() const;
   Rect panel() const;
-  Rect closeButton() const;
+  Rect closeButton() const { return button(1); }
+  Rect quitButton() const { return button(-1); }
+  Rect button(int side) const;  // on the edge, up and to the left (-1) or right (1)
   void applySize();
   Grab partAt(int x, int y) const;
   void touch(bool down, int x, int y);
@@ -53,7 +59,7 @@ class Desktop {
   // Middle of the game's bottom edge; x is -1 until it has a place.
   int panelX_ = -1, panelY_ = 0;
   uint32_t petAt_ = 0, framesSeen_ = 0, now_ = 0;
-  bool open_ = false, moved_ = false, panelMoved_ = false, quit_ = false;
+  bool open_ = false, moved_ = false, toldUpdate_ = false, panelMoved_ = false, quit_ = false;
 
   Grab grab_ = NOTHING;
   size_t grabbed_ = 0;  // which Pokemon

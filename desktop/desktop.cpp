@@ -9,7 +9,7 @@ namespace {
 const int RING = 22;  // dark edge around the game's round screen, to move it
 const uint32_t RING_ARGB = 0xFF20242F, RIM_ARGB = 0xFF444E70, CLOSE_ARGB = 0xFFE8503A,
                CROSS_ARGB = 0xFFFFFFFF;
-const int CLOSE_RADIUS = 15;
+const int BUTTON_RADIUS = 15;
 const uint32_t HOLD_MS = 250;  // a longer press, or one that moves, is not a click
 const int CLICK_SLACK = 6;
 
@@ -60,6 +60,8 @@ bool Desktop::begin() {
 void Desktop::end() {
   gameSetOpen(false);
   hostSaveFlush();
+  updateHoldOff();
+  if (wantsToRestart()) hostSaveBackup();
 }
 
 void Desktop::updatePet() {
@@ -70,6 +72,11 @@ void Desktop::updatePet() {
   walker_.setCalling(gameIsNew() || !pet.need.empty());
   if (!open_ && width() && gameSettings().alerts && alerts_.due(pet.need, now_))
     notify(pet.name + " " + pet.need, "Click it to help.");
+  if (!toldUpdate_ && updateState() == UPDATE_AVAILABLE) {
+    toldUpdate_ = true;
+    if (gameSettings().alerts)
+      notify("TamaPoke has an update", "Swipe down in the game to install it. Your save stays.");
+  }
   if (gameSettings().size != size_) applySize();
 }
 
@@ -100,10 +107,10 @@ Rect Desktop::panel() const {
           std::max(0, std::min(panelY_, height_) - size), size, size};
 }
 
-Rect Desktop::closeButton() const {
+Rect Desktop::button(int side) const {
   Rect p = panel();
-  int away = (int)((GAME_SIZE / 2 + RING / 2) * gameZoom_ * M_SQRT1_2), r = CLOSE_RADIUS * gameZoom_;
-  return {p.x + p.w / 2 + away - r, p.y + p.h / 2 - away - r, 2 * r, 2 * r};
+  int away = (int)((GAME_SIZE / 2 + RING / 2) * gameZoom_ * M_SQRT1_2), r = BUTTON_RADIUS * gameZoom_;
+  return {p.x + p.w / 2 + side * away - r, p.y + p.h / 2 - away - r, 2 * r, 2 * r};
 }
 
 void Desktop::setOpen(bool open) {
@@ -170,15 +177,20 @@ std::vector<Rect> Desktop::draw(uint32_t *px) const {
                                                     : argbFrom565(game[(y - RING) * GAME_SIZE + x - RING]);
         to.fill({p.x + x * gameZoom_, p.y + y * gameZoom_, gameZoom_, gameZoom_}, colour);
       }
-    Rect b = closeButton();
-    const int r = CLOSE_RADIUS;
-    for (int y = -r; y < r; y++)
-      for (int x = -r; x < r; x++) {
-        if (x * x + y * y >= r * r) continue;
-        bool cross = abs(x) <= 6 && abs(abs(x) - abs(y)) <= 1;
-        to.fill({b.x + (x + r) * gameZoom_, b.y + (y + r) * gameZoom_, gameZoom_, gameZoom_},
-                cross ? CROSS_ARGB : CLOSE_ARGB);
-      }
+    auto drawButton = [&](Rect b, uint32_t colour, auto isMark) {
+      const int r = BUTTON_RADIUS;
+      for (int y = -r; y < r; y++)
+        for (int x = -r; x < r; x++)
+          if (x * x + y * y < r * r)
+            to.fill({b.x + (x + r) * gameZoom_, b.y + (y + r) * gameZoom_, gameZoom_, gameZoom_},
+                    isMark(x, y) ? CROSS_ARGB : colour);
+    };
+    drawButton(closeButton(), CLOSE_ARGB,
+               [](int x, int y) { return abs(x) <= 6 && abs(abs(x) - abs(y)) <= 1; });
+    drawButton(quitButton(), RIM_ARGB, [](int x, int y) {  // the usual sign of a power button
+      int away = x * x + y * y;
+      return (abs(x) <= 1 && y >= -9 && y <= 0) || (away >= 36 && away <= 72 && (y > -3 || abs(x) > 4));
+    });
   }
   walker_.draw(to, height_);
   std::vector<Rect> drawn = {walker_.painted(height_)};
@@ -190,6 +202,7 @@ std::vector<Rect> Desktop::solid() const {
   std::vector<Rect> all = {walker_.bounds(height_)};
   if (!open_) return all;
   all.push_back(closeButton());
+  all.push_back(quitButton());
   Rect p = panel();  // the circle, in bands
   const int BAND = 12, radius = p.h / 2;
   for (int y = 0; y < p.h; y += BAND) {
@@ -204,6 +217,7 @@ Desktop::Grab Desktop::partAt(int x, int y) const {
   if (walker_.bounds(height_).contains(x, y)) return POKEMON;
   if (!open_) return NOTHING;
   if (closeButton().contains(x, y)) return CLOSE;
+  if (quitButton().contains(x, y)) return QUIT;
   Rect p = panel();
   double away = hypot(x - p.x - p.w / 2.0, y - p.y - p.h / 2.0);
   return away < GAME_SIZE * gameZoom_ / 2.0 ? GAME : away <= p.w / 2.0 ? EDGE : NOTHING;
@@ -244,6 +258,7 @@ void Desktop::release() {
   grab_ = NOTHING;
   if (was == GAME) touch(false, 0, 0);
   if (was == CLOSE && partAt(mouseX_, mouseY_) == CLOSE) setOpen(false);
+  if (was == QUIT && partAt(mouseX_, mouseY_) == QUIT) quit_ = true;
   if (was != POKEMON) return;
   if (dragging_)
     walker_.drop();

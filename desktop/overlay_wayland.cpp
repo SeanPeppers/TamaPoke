@@ -9,6 +9,7 @@
 #include <signal.h>
 #include <sys/file.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 #include <atomic>
@@ -255,13 +256,15 @@ void notify(const std::string &title, const std::string &text) {
   _exit(1);
 }
 
-bool httpsGet(const char *url, char *buf, size_t cap) {
+bool httpsGet(const char *url, char *buf, size_t cap, int seconds, size_t *size) {
+  std::string limit = std::to_string(seconds);
   int ends[2];
   if (pipe2(ends, O_CLOEXEC) != 0) return false;
   pid_t child = fork();
   if (child == 0) {
     dup2(ends[1], STDOUT_FILENO);
-    execlp("curl", "curl", "-fsS", "--proto", "=https", "--max-time", "10", "-A", "TamaPoke", url, nullptr);
+    execlp("curl", "curl", "-fsSL", "--proto", "=https", "--max-time", limit.c_str(), "-A", "TamaPoke", url,
+           nullptr);
     _exit(1);
   }
   close(ends[1]);
@@ -271,7 +274,22 @@ bool httpsGet(const char *url, char *buf, size_t cap) {
   close(ends[0]);
   if (child < 0 || got == 0 || got == cap) return false;
   buf[got] = 0;
+  if (size) *size = got;
   return true;
+}
+
+const std::string RELEASE_FILE = "TamaPoke-linux", RELEASE_MAGIC =
+                                                       "\x7F"
+                                                       "ELF";
+
+std::filesystem::path programPath() {
+  std::error_code error;  // read once: after an update the link says "(deleted)"
+  static const std::filesystem::path path = std::filesystem::read_symlink("/proc/self/exe", error);
+  return path;
+}
+
+bool replaceProgram(const std::filesystem::path &fresh) {
+  return chmod(fresh.c_str(), 0755) == 0 && rename(fresh.c_str(), programPath().c_str()) == 0;
 }
 
 // The game sets TZ to UTC for itself, so the real time zone is looked up without it.
@@ -296,6 +314,7 @@ long localTimeOffset() {
 }
 
 int main() {
+  programPath();
   localTimeOffset();         // remembers the user's time zone before the game changes it
   signal(SIGCHLD, SIG_IGN);  // nobody waits for the sound player
   std::error_code error;
@@ -364,5 +383,9 @@ int main() {
   }
   app.desktop.end();
   wl_display_disconnect(display);
+  if (app.desktop.wantsToRestart()) {
+    signal(SIGCHLD, SIG_DFL);
+    execl(programPath().c_str(), programPath().c_str(), nullptr);
+  }
   return 0;
 }

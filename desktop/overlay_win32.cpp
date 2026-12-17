@@ -10,6 +10,7 @@
 #include <wininet.h>
 #include <stdlib.h>
 #include <time.h>
+#include <algorithm>
 #include "desktop.h"
 #include "platform.h"
 
@@ -170,10 +171,10 @@ void notify(const std::string &title, const std::string &text) {
   Shell_NotifyIconW(NIM_MODIFY, &tray);
 }
 
-bool httpsGet(const char *url, char *buf, size_t cap) {
+bool httpsGet(const char *url, char *buf, size_t cap, int seconds, size_t *total) {
   HINTERNET net = InternetOpenA("TamaPoke", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
   if (!net) return false;
-  DWORD wait = 10000;
+  DWORD wait = (DWORD)std::min(seconds, 30) * 1000;  // for each part of the answer
   InternetSetOptionA(net, INTERNET_OPTION_CONNECT_TIMEOUT, &wait, sizeof(wait));
   InternetSetOptionA(net, INTERNET_OPTION_RECEIVE_TIMEOUT, &wait, sizeof(wait));
   HINTERNET page = InternetOpenUrlA(
@@ -189,7 +190,39 @@ bool httpsGet(const char *url, char *buf, size_t cap) {
   InternetCloseHandle(net);
   if (!ok || got == 0 || got == cap) return false;
   buf[got] = 0;
+  if (total) *total = got;
   return true;
+}
+
+const std::string RELEASE_FILE = "TamaPoke.exe", RELEASE_MAGIC = "MZ";
+
+std::filesystem::path programPath() {
+  wchar_t path[32768];
+  DWORD n = GetModuleFileNameW(nullptr, path, ARRAYSIZE(path));
+  return std::wstring(path, n);
+}
+
+// Windows does not let a running program be written over, but it can be renamed.
+static std::filesystem::path oldProgram() { return programPath() += L".old"; }
+
+bool replaceProgram(const std::filesystem::path &fresh) {
+  const std::filesystem::path here = programPath();
+  if (!MoveFileExW(here.c_str(), oldProgram().c_str(), MOVEFILE_REPLACE_EXISTING)) return false;
+  if (MoveFileExW(fresh.c_str(), here.c_str(), 0)) return true;
+  MoveFileExW(oldProgram().c_str(), here.c_str(), 0);
+  return false;
+}
+
+static void restart(const std::filesystem::path &program) {
+  std::wstring command = L"\"" + program.wstring() + L"\"";
+  STARTUPINFOW start = {};
+  start.cb = sizeof(start);
+  PROCESS_INFORMATION process;
+  if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start,
+                      &process))
+    return;
+  CloseHandle(process.hThread);
+  CloseHandle(process.hProcess);
 }
 
 long localTimeOffset() {
@@ -202,7 +235,8 @@ long localTimeOffset() {
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
-  CreateMutexW(nullptr, FALSE, L"TamaPokeIsOpen");
+  const std::filesystem::path program = programPath();  // an update renames this one
+  HANDLE onlyOne = CreateMutexW(nullptr, FALSE, L"TamaPokeIsOpen");
   if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   App theApp(GetTickCount());
@@ -220,7 +254,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
                       L"TamaPoke", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, nullptr);
   app->dc = CreateCompatibleDC(nullptr);
   if (!window || !app->dc || !place(window)) return fail(L"Could not open the overlay.");
-  ShowWindow(window, SW_SHOWNOACTIVATE);  // a layered window stays invisible until it is painted
+  ShowWindow(window, SW_SHOWNOACTIVATE);               // a layered window stays invisible until it is painted
+  DeleteFileW((program.wstring() + L".old").c_str());  // left by an update; the old one has closed by now
   SetTimer(window, 1, FRAME_MS, nullptr);
   tray.cbSize = sizeof(tray);
   tray.hWnd = window;
@@ -232,5 +267,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   MSG message;
   while (GetMessageW(&message, nullptr, 0, 0) > 0) DispatchMessageW(&message);
   app->desktop.end();
+  if (app->desktop.wantsToRestart()) {
+    CloseHandle(onlyOne);
+    restart(program);
+  }
   return 0;
 }

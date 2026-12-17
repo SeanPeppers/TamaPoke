@@ -24,12 +24,24 @@ jobs:
         env:
           ARDUINO_LIBRARIES: ${{ github.workspace }}/libraries
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'test' }}
+      # Says that it is version 1, so it updates itself to the latest release.
+      - name: Build an old version, to test updates
+        run: |
+          cp -r out/desktop published
+          nix-shell desktop/shell.nix --run desktop/build.sh
+          mv out/desktop/TamaPoke.exe published/TamaPoke-old.exe
+          rm -rf out/desktop && mv published out/desktop
+        env:
+          ARDUINO_LIBRARIES: ${{ github.workspace }}/libraries
+          VERSION: desktop-1
       - uses: actions/upload-artifact@v4
         with:
           name: desktop
           path: |
             out/desktop/TamaPoke.exe
+            out/desktop/TamaPoke-old.exe
             out/desktop/TamaPoke-linux.tar.gz
+            out/desktop/TamaPoke-linux
 
   windows:
     needs: build
@@ -42,7 +54,7 @@ jobs:
         with:
           name: desktop
       - name: Play it on a real Windows
-        run: desktop/test_windows.ps1 ./TamaPoke.exe pictures
+        run: desktop/test_windows.ps1 ./TamaPoke.exe ./TamaPoke-old.exe pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -62,6 +74,6 @@ jobs:
           name: desktop
       - run: >
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "TamaPoke for Windows and Linux ($GITHUB_REF_NAME)"
-          --notes-file .github/release-notice.md --generate-notes TamaPoke.exe TamaPoke-linux.tar.gz
+          --notes-file .github/release-notice.md --generate-notes TamaPoke.exe TamaPoke-linux.tar.gz TamaPoke-linux
         env:
           GH_TOKEN: ${{ github.token }}
