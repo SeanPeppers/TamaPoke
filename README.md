@@ -59,6 +59,10 @@ Tortosa and contributors, based on commit `5dd2fbb` (v1.25).
 | Hold the Pokemon | put it in the box and get a new egg |
 | Triple-press PWR | turn it off; one press turns it on, and your Pokemon catches up on the time |
 
+When it is off, only the chip's own clock runs, and it can be off by some minutes a day. Holding PWR
+for 4 seconds cuts all the power and stops that clock too; with Wi-Fi or a paired phone, the board
+gets the time back when it starts.
+
 **Battle:** tap while the marker is on green to attack, and again to dodge. When the wild
 Pokemon is worn out, flick a ball up at it. You have three.
 
