@@ -77,6 +77,10 @@ It's the same game as on the board.
 When your Pokemon needs you, a yellow `!` appears over it and you get a notification. Clicks
 anywhere else go to the window below.
 
+When there is a new version, the game tells you. Swipe down and click **Update**: it downloads the
+new file, starts again and keeps your save. To copy or back up the save yourself, it is in
+`%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.
+
 Time keeps passing while the game is closed. The computer and the board have separate saves;
 the computer's is in `%APPDATA%\TamaPoke` on Windows and `~/.local/share/tamapoke` on Linux.
 The weather works without any setup. The game looks it up the same way as the board, when it

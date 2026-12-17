@@ -29,4 +29,4 @@ for text in [first, *rest]:
         declarations.append(f"{kind}{name}({' '.join(arguments.split())});")
 start = first.index("void setup() {")
 first = first[:start] + "\n".join(declarations) + f"\n#line {first[:start].count(chr(10))}\n" + first[start:]
-Path(sys.argv[1]).write_text('#include "game.h"\n' + first + "\n" + "\n".join(rest))
+Path(sys.argv[1]).write_text('#include "game.h"\n#include "update.h"\n' + first + "\n" + "\n".join(rest))

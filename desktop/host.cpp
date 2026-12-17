@@ -13,6 +13,7 @@
 #include "TouchDrvCSTXXX.hpp"
 #include "game.h"
 #include "platform.h"
+#include "update.h"
 #include "src/board/pin_config.h"
 #include "src/board/audio.h"
 #include "src/game/sfx.h"
@@ -49,7 +50,7 @@ static uint32_t localEpoch() {
   static uint32_t zoneAt = 0;
   // It changes twice a year, or on a trip. Not during a lookup: it changes TZ for a moment, and
   // that thread starts another program.
-  if (!zoneAt || (millis() - zoneAt > 600000 && !netTimeBusy())) {
+  if (!zoneAt || (millis() - zoneAt > 600000 && !netTimeBusy() && !updateBusy())) {
     zone = localTimeOffset();
     zoneAt = millis() | 1;
   }
@@ -170,6 +171,12 @@ void hostSaveFlush() {
   if (!error) saveChanged = false;
 }
 
+void hostSaveBackup() {
+  std::error_code error;  // without a backup, the update goes on
+  std::filesystem::copy_file(savePath(), saveFolder() / "save-before-update.bin",
+                             std::filesystem::copy_options::overwrite_existing, error);
+}
+
 const std::string *Preferences::find(const char *key) const {
   auto it = saved.find(space_ + "/" + key);
   return it == saved.end() ? nullptr : &it->second;
@@ -280,7 +287,8 @@ bool netTimeStartAsync() {
   if (netTimeBusy()) return false;
   lookup = NT_RUNNING;
   std::thread([] {
-    lastWeather = fetchWeather(httpsGet);
+    lastWeather =
+        fetchWeather([](const char *url, char *buf, size_t cap) { return httpsGet(url, buf, cap, 10); });
     lookup = NT_OK;
   }).detach();
   return true;

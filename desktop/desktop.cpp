@@ -60,6 +60,7 @@ bool Desktop::begin() {
 void Desktop::end() {
   gameSetOpen(false);
   hostSaveFlush();
+  if (wantsToRestart()) hostSaveBackup();
 }
 
 void Desktop::updatePet() {
@@ -70,6 +71,11 @@ void Desktop::updatePet() {
   walker_.setCalling(gameIsNew() || !pet.need.empty());
   if (!open_ && width() && gameSettings().alerts && alerts_.due(pet.need, now_))
     notify(pet.name + " " + pet.need, "Click it to help.");
+  if (!toldUpdate_ && updateState() == UPDATE_AVAILABLE) {
+    toldUpdate_ = true;
+    if (gameSettings().alerts)
+      notify("TamaPoke has an update", "Swipe down in the game to install it. Your save stays.");
+  }
   if (gameSettings().size != size_) applySize();
 }
 

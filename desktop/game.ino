@@ -34,6 +34,13 @@ void gameTick() {
   checkedAt = now;
   checkedEpoch = epoch;
 
+  static UpdateState shownUpdate = UPDATE_NONE;
+  updateTick();
+  if (updateState() != shownUpdate) {
+    shownUpdate = updateState();
+    screenKeyValid = false;  // the settings have a button for it
+  }
+
   loop();
   if (desktopOpen && millis() - lastRender >= 33) {  // smoother than the board can draw
     lastRender = millis();

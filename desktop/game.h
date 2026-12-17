@@ -30,5 +30,6 @@ uint32_t gameFrames();         // +1 each time the picture changes
 
 // From host.cpp: the mouse as a finger, and the save.
 void hostTouch(bool down, int x, int y);
-bool hostLoadSave();   // false: there is a save that it can neither read nor move away
-void hostSaveFlush();  // writes the save if something changed
+bool hostLoadSave();    // false: there is a save that it can neither read nor move away
+void hostSaveBackup();  // copies the save, before a new version uses it
+void hostSaveFlush();   // writes the save if something changed

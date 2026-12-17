@@ -1,6 +1,6 @@
 # Starts TamaPoke.exe on a real Windows desktop, uses it with the mouse and takes pictures:
-#   desktop/test_windows.ps1 <TamaPoke.exe> <folder for the pictures>
-param([string]$Exe, [string]$Pictures)
+#   desktop/test_windows.ps1 <TamaPoke.exe> <one built with VERSION=desktop-1> <folder for the pictures>
+param([string]$Exe, [string]$OldExe, [string]$Pictures)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
@@ -75,4 +75,37 @@ if (-not (Test-Path $save)) { throw "There is no save" }
 Start-Process $Exe -Wait  # a second copy leaves at once
 if ($game.HasExited) { throw "The second copy closed the first one" }
 Stop-Process $game
+$game.WaitForExit()
+
+# An old version replaces itself with the latest release, starts again and keeps the save.
+# It begins with a new game, because the round screen opens by itself only then.
+Remove-Item $save
+$oldHash = (Get-FileHash $OldExe).Hash
+Start-Process $OldExe
+Start-Sleep 15
+$x, $y = Find-Colour (Photo "5-old-version") $closeRed
+if (-not $x) { throw "The old version's round screen is not there" }
+$middleX = $x - 172; $middleY = $y + 172
+Click ($middleX - 60) ($middleY - 60 - 28)
+Start-Sleep 2
+Move-Mouse $middleX ($middleY - 160)
+Set-Button 2
+foreach ($i in 1..6) { Move-Mouse $middleX ($middleY - 160 + $i * 45) }
+Set-Button 4
+Start-Sleep 1
+Photo "6-update-button" | Out-Null
+Click ($middleX - 74) ($middleY + 127)
+foreach ($i in 1..60) {
+  Start-Sleep 1
+  if ((Test-Path $OldExe) -and (Get-FileHash $OldExe).Hash -ne $oldHash) { break }
+}
+Start-Sleep 5
+Photo "7-updated" | Out-Null
+if ((Get-FileHash $OldExe).Hash -eq $oldHash) { throw "The update was not installed" }
+$updated = @(Get-Process | Where-Object { $_.Path -eq (Resolve-Path $OldExe).Path })
+if ($updated.Count -ne 1) { throw "$($updated.Count) copies run after the update, not 1" }
+$backup = Join-Path (Split-Path $save) "save-before-update.bin"
+if (-not (Test-Path $save) -or -not (Test-Path $backup)) { throw "The save is not there after the update" }
+if (Test-Path (Join-Path (Split-Path $save) "save-damaged.bin")) { throw "The new version could not read the save" }
+Stop-Process $updated
 "Everything worked"
