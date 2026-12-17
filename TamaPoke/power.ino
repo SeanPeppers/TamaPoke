@@ -215,8 +215,10 @@ void idleWait(PowerCtx c) {
     esp_light_sleep_start();
     gpio_wakeup_disable((gpio_num_t)PWR_SENSE_PIN);
     gpio_set_intr_type((gpio_num_t)PWR_SENSE_PIN, GPIO_INTR_ANYEDGE);
-    if (digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED) pwrIsr();  // the press that woke it
     gpio_intr_enable((gpio_num_t)PWR_SENSE_PIN);
+    noInterrupts();
+    pwrIsr();  // how it is now: it may be the press that woke it
+    interrupts();
     if (!locked) gpio_wakeup_disable((gpio_num_t)BOOT_BUTTON_PIN);
     if (touchWake) {
       gpio_wakeup_disable((gpio_num_t)TP_INT);
