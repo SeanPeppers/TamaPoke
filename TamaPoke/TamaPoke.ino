@@ -32,7 +32,7 @@
 #include "src/board/trainingcapture.h"
 #include <Preferences.h>
 
-// Firmware version. Bump on every release (and manifest.json for the web installer). Shown
+// Firmware version. Bump on every board release. Shown
 // on the settings screen and over serial at boot.
 #define FW_VERSION "1.25"
 

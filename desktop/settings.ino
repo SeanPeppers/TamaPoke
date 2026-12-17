@@ -56,12 +56,14 @@ void renderClock() {
   gfx->setTextColor(MENU_INK);
   setCur(centerX("QUIT", 2), QUIT_Y + 17);
   printT("QUIT");
-  char version[32];
-  snprintf(version, sizeof(version), "TamaPoke for desktop %s", DESKTOP_VERSION);
+  const char *const about[] = {"TamaPoke for desktop " DESKTOP_VERSION, "Original game: Quique Tortosa",
+                               "Sprites: PMD SpriteCollab, CC BY-NC"};
   gfx->setTextColor(MENU_DIM);
   setSize(1);
-  setCur(centerX(version, 1), 408);
-  printT(version);
+  for (int i = 0; i < 3; i++) {
+    setCur(centerX(about[i], 1), 396 + i * 14);
+    printT(about[i]);
+  }
   flushUI();
 }
 

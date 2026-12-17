@@ -73,5 +73,5 @@ build "$WINDOWS" "$out/TamaPoke.exe" desktop/overlay_win32.cpp "${mcf[@]}" \
   -mwindows -lgdi32 -lwinmm -lwininet
 
 # A download loses the permission to run; inside a tar it does not.
-tar -C "$out" -czf "$out/TamaPoke-linux.tar.gz" TamaPoke
+tar -czf "$out/TamaPoke-linux.tar.gz" -C "$out" TamaPoke -C "$PWD" LICENSE CREDITS.md
 ls -l "$out"

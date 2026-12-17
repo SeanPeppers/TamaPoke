@@ -26,7 +26,7 @@ jobs:
       # Without the "merged" file: writing that one would erase the save.
       - name: Publish
         run: |
-          zip -j TamaPoke-board.zip out/TamaPoke.ino.bin out/TamaPoke.ino.bootloader.bin out/TamaPoke.ino.partitions.bin out/sprites.bin
+          zip -j TamaPoke-board.zip out/TamaPoke.ino.bin out/TamaPoke.ino.bootloader.bin out/TamaPoke.ino.partitions.bin out/sprites.bin LICENSE CREDITS.md
           # Not "latest": the README links to the desktop files of the latest release.
           gh release create "$GITHUB_REF_NAME" --latest=false --title "TamaPoke for the board ($GITHUB_REF_NAME)" --notes-file .github/release-notice.md --generate-notes TamaPoke-board.zip
         env:
