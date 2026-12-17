@@ -182,10 +182,10 @@ void audioEnd() {
 }
 
 void audioBegin() {
-  gpio_hold_dis((gpio_num_t)PA);  // deepSleep() holds it low
   // I2S first: it starts the MCLK the codec needs to lock on
   pinMode(PA, OUTPUT);
-  digitalWrite(PA, LOW);  // until we know whether sound is enabled
+  digitalWrite(PA, LOW);          // until we know whether sound is enabled
+  gpio_hold_dis((gpio_num_t)PA);  // deepSleep() left it held low
 
   i2s.setPins(I2S_BCK_IO, I2S_WS_IO, I2S_DO_IO, I2S_DI_IO, I2S_MCK_IO);
   if (!i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO,
