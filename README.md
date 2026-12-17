@@ -4,6 +4,10 @@ A virtual Pokemon pet that lives on your desktop, or on a small round touchscree
 Waveshare ESP32-S3-Touch-AMOLED-1.75C). Raise any of the 493 Pokemon of generations 1 to 4,
 battle and catch wild ones, and keep them in a box.
 
+![Pikachu on a sunny day, Piplup in the snow, Lucario at night, and Charizard battling a Lapras](docs/images/screens.png)
+
+![Pikachu walking along the bottom of a computer screen, under a code editor](docs/images/desktop.png)
+
 ## Download
 
 ### [Download for Windows](https://github.com/SeanPeppers/TamaPoke/releases/latest/download/TamaPoke.exe)
