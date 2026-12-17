@@ -5,6 +5,7 @@
 #include <Wire.h>
 #include <ESP_I2S.h>
 #include <Preferences.h>
+#include <driver/gpio.h>
 
 // ---------------------------------------------------------------------------
 // TamaPoke audio: ES8311 codec (DAC -> PA amplifier -> speaker) over I2S.
@@ -170,7 +171,18 @@ static void audioTask(void *) {
   }
 }
 
+// The codec stays powered in deep sleep. Same steps as es8311_suspend() in Espressif's driver.
+void audioEnd() {
+  if (!gReady) return;
+  static const uint8_t STEPS[][2] = {{0x32, 0x00}, {0x17, 0x00}, {0x0E, 0xFF}, {0x12, 0x02},
+                                     {0x14, 0x00}, {0x0D, 0xFA}, {0x15, 0x00}, {0x37, 0x08},
+                                     {0x02, 0x10}, {0x00, 0x00}, {0x00, 0x1F}, {0x01, 0x30},
+                                     {0x01, 0x00}, {0x45, 0x00}, {0x0D, 0xFC}, {0x02, 0x00}};
+  for (auto &s : STEPS) esW(s[0], s[1]);
+}
+
 void audioBegin() {
+  gpio_hold_dis((gpio_num_t)PA);  // deepSleep() holds it low
   // I2S first: it starts the MCLK the codec needs to lock on
   pinMode(PA, OUTPUT);
   digitalWrite(PA, LOW);  // until we know whether sound is enabled

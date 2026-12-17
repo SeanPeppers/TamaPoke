@@ -11,6 +11,7 @@ static uint8_t panelBrightness = 255;  // last brightness sent to the panel (255
 static char controlToast[48] = "";
 static uint32_t controlToastUntil = 0;
 static bool controlToastVisible = false;
+static const uint32_t UNTOUCHED_START_MS = 60000;
 
 bool screenIsLocked() { return screenLock.locked(); }
 
@@ -28,7 +29,7 @@ void showControlToast(const char *text, uint32_t duration = 1200) {
 void flushUI() {
   if (screenLock.blank(millis())) return;  // no QSPI frames after the lock hint
   bool lockHint = screenIsLocked();
-  const char *hint = lockHint ? "Locked" : controlToast;
+  const char *hint = lockHint ? "Turning off" : controlToast;
   if (lockHint || (controlToastVisible && (int32_t)(controlToastUntil - millis()) > 0)) {
     gfx->fillRoundRect(43, 272, 380, 56, 10, RGB565_BLACK);
     gfx->drawRoundRect(43, 272, 380, 56, 10, RGB565_WHITE);
@@ -52,6 +53,7 @@ void pollBootButton() {
   if (screenLock.locked()) return;
   BootButton::Action action = bootButton.update(digitalRead(BOOT_BUTTON_PIN) == LOW, millis());
   if (bootButton.active()) {
+    untouchedStart = false;
     screenOff = false;
     wakeUI();
   }
@@ -67,50 +69,36 @@ void pollBootButton() {
   }
 }
 
-// Poll every loop (not the old 250 ms PMU poll, which misses quick presses).
-void pollPwrButton() {
-  if (!pwrButton.update(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis())) return;
-  bool locked = screenLock.toggle();
-  // Discard both a partly-entered BOOT gesture and a finger already on the glass.
-  bootButton.begin(digitalRead(BOOT_BUTTON_PIN) == LOW, millis());
-  wasPressed = false;
-  trainingCapture.reset(true);  // discard hits/exit holds across a lock transition
+// Saves, shows a note for a moment and then switches the board off.
+void turnOff() {
+  if (screenIsLocked()) return;
+  screenLock.toggle();  // from here on, touch and BOOT do nothing
+  trainingCapture.reset(true);
   trainingNeedsRelease = false;
-  holdStart = 0;
-  holdFired = false;
-  swallowGesture = true;
-  gTouchIrq = false;
+  detachInterrupt(digitalPinToInterrupt(TP_INT));
   controlToastVisible = false;
-  if (locked) {
-    detachInterrupt(digitalPinToInterrupt(TP_INT));
-    screenOff = false;  // render only the 600 ms hint, then blank via powerCtx()
-    galleryDirty = true;
-    lastInteract = millis();
-    Serial.println("PWR triple: Locked");
-  } else {
-    if (panelSleeping) {
-      panel->displayOn();  // CO5300 DISPON + SLPOUT, library's 120 ms delays
-      panelSleeping = false;
-    }
-    screenOff = false;
-    pinMode(TP_INT, INPUT_PULLUP);
-    attachInterrupt(digitalPinToInterrupt(TP_INT), touchIsr, FALLING);
-    touchNeedsRelease = true;
-    gTouchIrq = true;  // one initial sample: swallow any finger held through unlock
-    showControlToast("Unlocked");
-    Serial.println("PWR triple: Unlocked");
-  }
+  screenOff = false;
+  galleryDirty = true;
+  lastInteract = millis();
+  Serial.println("Turning off; PWR starts it again");
 }
 
-void updateScreenLock(uint32_t now) {
+// Poll every loop (not the old 250 ms PMU poll, which misses quick presses).
+void pollPwrButton() {
+  if (pwrButton.update(digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED, millis())) turnOff();
+  // Started by a press in a pocket: nobody touches it, so off again. Not with USB, which powers it.
+  if (untouchedStart && millis() > UNTOUCHED_START_MS && !usbPresent()) turnOff();
+}
+
+void finishTurningOff(uint32_t now) {
   // Leave time for the preceding canvas QSPI DMA to finish before sending commands.
-  if (screenLock.blank(now) && !panelSleeping && now - lastRender >= 100) {
-    panel->setBrightness(0);
-    panelBrightness = 0;
-    panel->displayOff();  // CO5300 DISPOFF (0x28), SLPIN (0x10); NOT shared DCDC1
-    panelSleeping = true;
-    Serial.println("Screen lock: CO5300 off/asleep; touch and BOOT ignored");
-  }
+  if (!screenLock.blank(now) || now - lastRender < 100) return;
+  pet.syncClock(rtcEpoch());  // saves, with the time from which the pet catches up later
+  panel->setBrightness(0);
+  panel->displayOff();  // CO5300 DISPOFF (0x28), SLPIN (0x10); NOT shared DCDC1
+  touch.sleep();
+  audioEnd();
+  deepSleep(offSeconds);
 }
 
 // current power state (see power.h)
@@ -144,7 +132,6 @@ void wakeUI() {
 
 // brightness by sleep + inactivity (AMOLED protection) and battery
 void updateBrightness(uint32_t now) {
-  if (panelSleeping) return;  // brightness/auto-dim must never wake a sleeping panel
   // visible events wake the screen by themselves
   if (!screenOff && (pet.evolving() || pet.ceremony || pet.eating() || pet.showHeart())) {
     if (dimStageFor(idleSince(now, lastInteract)) != DIM_AWAKE)

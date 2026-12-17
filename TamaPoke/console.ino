@@ -3,9 +3,9 @@ void handleSerial() {
   String line = Serial.readStringUntil('\n');
   line.trim();
   if (line.length() == 0) return;
-  if (line == "LOCK?") {
-    Serial.printf("LOCK locked=%d panel_sleep=%d pwr=%d\n", screenLock.locked() ? 1 : 0,
-                  panelSleeping ? 1 : 0, digitalRead(PWR_SENSE_PIN) == PWR_SENSE_PRESSED ? 1 : 0);
+  if (line == "OFF" || line.startsWith("OFF ")) {  // like three presses of PWR
+    offSeconds = (uint32_t)line.substring(3).toInt();
+    turnOff();
     return;
   }
   if (sdSerialCommand(line)) return;

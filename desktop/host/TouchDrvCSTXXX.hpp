@@ -16,6 +16,7 @@ struct TouchDrvCST92xx {
   void setPins(int, int) {}
   bool begin(HostWire &, int, int, int) { return true; }
   void reset() {}
+  void sleep() {}
   void setMaxCoordinates(int, int) {}
   void setMirrorXY(bool, bool) {}
   const TouchPoints &getTouchPoints();

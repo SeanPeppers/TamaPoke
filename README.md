@@ -57,7 +57,7 @@ Tortosa and contributors, based on commit `5dd2fbb` (v1.25).
 | Swipe up | see stats, medals and progress, rename, train |
 | Swipe down | set the clock, sound, brightness and language |
 | Hold the Pokemon | put it in the box and get a new egg |
-| Triple-press PWR | lock or unlock the screen |
+| Triple-press PWR | turn it off; one press turns it on, and your Pokemon catches up on the time |
 
 **Battle:** tap while the marker is on green to attack, and again to dodge. When the wild
 Pokemon is worn out, flick a ball up at it. You have three.
