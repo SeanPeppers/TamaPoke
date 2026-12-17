@@ -7,9 +7,6 @@
 //   github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75C
 //   (examples/arduino/libraries/board_config/pin_config.h)
 
-#include "board.h"  // eleccion de placa (flags) y pines/capacidades de la Guition
-
-#if !defined(BOARD_GUITION_4848S040) && !defined(BOARD_SPOTPEAR_BALL128)  // Waveshare 1.75 / 1.75C (Guition y SpotPear viven en board.h)
 
 #define XPOWERS_CHIP_AXP2101
 
@@ -33,7 +30,6 @@
 #define I2S_DO_IO  8
 #define PA         46
 
-#if BOARD_AMOLED_175C
   // 1.75C — verified against Waveshare pin_config.h and the official schematic
   #define LCD_RESET  1
   #define TP_RESET   2
@@ -45,18 +41,6 @@
   #define PWR_SENSE_PIN     3
   #define PWR_SENSE_PRESSED HIGH
   #define BOARD_NAME "ESP32-S3-Touch-AMOLED-1.75C"
-#else
-  // Original 1.75 — official Waveshare pins. I2S MCLK is GPIO42 (the "16" in
-  // Waveshare's older Arduino pin_config.h is wrong; see HARDWARE_REFERENCE.md).
-  #define LCD_RESET  39
-  #define TP_RESET   40
-  #define I2S_MCK_IO 42
-  #define SDMMC_CLK  2
-  #define SDMMC_CMD  1
-  #define SDMMC_DATA 3
-  #define SDMMC_CS   41
-  #define BOARD_NAME "ESP32-S3-Touch-AMOLED-1.75"
-#endif
 
 // Frecuencia de gfx->begin(): QSPI a 80MHz (el flush del framebuffer es el
 // cuello de botella del fps; a 40MHz ~56ms por frame).
@@ -64,15 +48,5 @@
 
 // Tactil CST9217
 #define TOUCH_ADDR 0x5A
-#define TOUCH_POLLING 0  // tiene linea INT: lecturas a puerta por ISR
 
 // Capacidades de la placa: el firmware degrada lo que valga 0.
-#define HAS_PMU 1
-#if BOARD_AMOLED_175C
-#define HAS_RTC 0  // reloj por software (ver rtcbat.cpp)
-#else
-#define HAS_RTC 1
-#endif
-#define HAS_AUDIO 1
-#define HAS_SD 1  // "hay almacenamiento de sprites": tarjeta SD en la 1.75; en la 1.75C es LittleFS en flash (ver sdmon.cpp)
-#endif  // !BOARD_GUITION_4848S040 && !BOARD_SPOTPEAR_BALL128

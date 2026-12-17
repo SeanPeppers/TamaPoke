@@ -7,17 +7,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#if HAS_RTC
-#include <SensorPCF85063.hpp>
-static SensorPCF85063 rtc;
-static bool rtcOk = false;
-#endif
-
-#if HAS_PMU
 #include <XPowersLib.h>
 static XPowersPMU pmu;
 static bool pmuOk = false;
-#endif
 
 uint32_t rtcCivilToEpoch(int year, int mon, int day, int hour, int min, int sec) {
   return clockCivilEpoch(year, mon, day, hour, min, sec);
@@ -49,34 +41,6 @@ bool rtcEpochIsPlausible(uint32_t e) {
   return clockEpochInWindow(e, rtcCompileFloorEpoch());
 }
 
-#if HAS_RTC
-bool rtcBegin() {
-  rtcOk = rtc.begin(Wire, IIC_SDA, IIC_SCL);
-  if (!rtcOk) Serial.println("PCF85063 no detectado");
-  return rtcOk;
-}
-
-uint32_t rtcEpoch() {
-  if (!rtcOk) return 0;
-  RTC_DateTime t = rtc.getDateTime();
-  if (t.getYear() < 2025 || t.getYear() > 2120) return 0;  // sin hora valida
-  // El PCF guarda UTC (rtcSetEpoch escribe con gmtime_r). Conversion
-  // independiente de TZ: con TZ sin poner da lo mismo que el mktime de antes,
-  // y con una zona horaria puesta no resta la diferencia dos veces.
-  uint32_t e = rtcCivilToEpoch(t.getYear(), t.getMonth(), t.getDay(),
-                               t.getHour(), t.getMinute(), t.getSecond());
-  return e;
-}
-
-void rtcSetEpoch(uint32_t e) {
-  if (!rtcOk) return;
-  time_t tt = e;
-  struct tm tmv;
-  gmtime_r(&tt, &tmv);
-  rtc.setDateTime(RTC_DateTime(tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
-                               tmv.tm_hour, tmv.tm_min, tmv.tm_sec));
-}
-#elif BOARD_AMOLED_175C
 // The 1.75C has no PCF85063. Keep a software clock (time()/settimeofday) so the
 // clock screen and the scene hour still work; it is lost when the AXP cuts
 // power, like the original board when its RTC loses backup power.
@@ -92,16 +56,7 @@ void rtcSetEpoch(uint32_t e) {
   struct timeval tv = { (time_t)e, 0 };
   settimeofday(&tv, nullptr);
 }
-#else
-// placa sin PCF85063 (p. ej. Guition 4848S040): sin hora persistente entre
-// arranques; el juego degrada a reloj del ultimo guardado (sin RTC no hay
-// progreso offline de mas, pero tampoco se peta nada)
-bool rtcBegin() { return false; }
-uint32_t rtcEpoch() { return 0; }
-void rtcSetEpoch(uint32_t) {}
-#endif
 
-#if HAS_PMU
 bool batBegin() {
   pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
   if (!pmuOk) { Serial.println("AXP2101 no detectado"); return false; }
@@ -122,13 +77,8 @@ void pmuEnablePanel() {
     Serial.println("AXP2101 no detectado (pmuEnablePanel)");
     return;
   }
-#if BOARD_AMOLED_175C
   // Panel on VCC3V3 (DCDC1). Leave the AXP LDO voltages at board defaults.
   (void)0;
-#else
-  pmu.setBLDO1Voltage(3300);   // OLED VDD
-  pmu.enableBLDO1();
-#endif
 }
 
 // el estado de energia (I2C) se cachea ~2 s: leerlo en cada frame del loop
@@ -175,7 +125,6 @@ bool usbPresent() { refreshPower(); return cachedUsb; }
 bool usbPresentNow() { return pmuOk ? pmu.isVbusIn() : true; }
 
 void pwrSetup() {
-#if BOARD_AMOLED_175C
   if (pmuOk) {
     // AXP2101 register 0x27 bits [3:2] = 00: keep the 4 s hardware power-off.
     // No PEK IRQ here: the triple press is read raw from GPIO3 (screenlock.h).
@@ -186,87 +135,8 @@ void pwrSetup() {
   }
   // SYS_OUT is already pulled up on the board (R9). High = PWR held.
   pinMode(PWR_SENSE_PIN, INPUT);
-#else
-  if (!pmuOk) return;
-  pmu.setPowerKeyPressOffTime(XPOWERS_POWEROFF_4S);
-  pmu.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
-  pmu.enableIRQ(XPOWERS_AXP2101_PKEY_SHORT_IRQ);
-  pmu.clearIrqStatus();
-#endif
 }
 
 bool pwrShortPressed() {
-#if BOARD_AMOLED_175C
   return false;  // raw GPIO3 goes to PwrButton in the sketch (triple press)
-#else
-  if (!pmuOk) return false;
-  // INTSTS2 a mano: getIrqStatus() de XPowersLib 0.3.3 guarda una lectura I2C
-  // fallida (-1) como 0xFF, que parece una pulsacion corta de PWR y encendia o
-  // apagaba la pantalla sola (lo encontro Mu-Muu, #47).
-  int st = pmu.readRegister(XPOWERS_AXP2101_INTSTS2);
-  if (st < 0) return false;
-  bool hit = st & (XPOWERS_AXP2101_PKEY_SHORT_IRQ >> 8);
-  if (hit) pmu.clearIrqStatus();
-  return hit;
-#endif
 }
-#elif defined(BOARD_SPOTPEAR_BALL128)
-// SpotPear 1.28 AI Ball: battery but no PMU. Only the gauge is real: the
-// percentage comes from the raw ADC on GPIO1 (XiaoZhi's table, batcurve.h) and
-// charging from GPIO41. There is no VBUS sense, so "USB present" stays true
-// (no light sleep, no low-battery saving or shutdown), as before.
-static uint32_t pollMs = 2000, powerCacheT = 0;
-static int cachedPct = -1;
-static bool cachedCharging = false;
-static uint16_t rawHist[3];  // moving average of the last 3 polls, like XiaoZhi
-static uint8_t rawCount = 0, rawNext = 0;
-
-bool batBegin() {
-  pinMode(BAT_CHARGE_PIN, INPUT_PULLUP);
-  analogSetPinAttenuation(BAT_ADC_PIN, ADC_11db);  // 11 dB == IDF's 12 dB, XiaoZhi's setting
-  return true;
-}
-void pmuEnablePanel() {}
-void batSetPollMs(uint32_t ms) { pollMs = ms; }
-
-static void refreshPower() {
-  uint32_t now = millis();
-  if (powerCacheT && now - powerCacheT < pollMs) return;
-  powerCacheT = now ? now : 1;
-  uint32_t sum = 0;
-  for (int i = 0; i < 8; i++) sum += analogRead(BAT_ADC_PIN);
-  rawHist[rawNext] = sum / 8;
-  rawNext = (rawNext + 1) % 3;
-  if (rawCount < 3) rawCount++;
-  uint32_t avg = 0;
-  for (uint8_t i = 0; i < rawCount; i++) avg += rawHist[i];
-  cachedPct = ballBatPercentFromRaw(avg / rawCount);
-  // XiaoZhi: a full battery is not shown as charging
-  cachedCharging = digitalRead(BAT_CHARGE_PIN) == HIGH && cachedPct < 100;
-}
-
-int batPercent() { refreshPower(); return cachedPct; }
-bool batCharging() { refreshPower(); return cachedCharging; }
-int batMillivolts() { return 0; }  // divider ratio unknown: no real battery voltage
-bool batShouldShutdown() { return false; }
-void batPowerOff() {}
-bool usbPresent() { return true; }
-bool usbPresentNow() { return true; }
-void pwrSetup() {}
-bool pwrShortPressed() { return false; }
-#else
-// placa sin AXP2101 ni bateria (Guition 4848S040: alimentacion USB-C): toda la
-// gestion de energia es no-op; se comporta como siempre enchufado
-bool batBegin() { return false; }
-void pmuEnablePanel() {}
-void batSetPollMs(uint32_t) {}
-int batPercent() { return -1; }
-bool batCharging() { return false; }
-int batMillivolts() { return 0; }
-bool batShouldShutdown() { return false; }
-void batPowerOff() {}
-bool usbPresent() { return true; }
-bool usbPresentNow() { return true; }
-void pwrSetup() {}
-bool pwrShortPressed() { return false; }
-#endif

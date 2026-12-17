@@ -1,28 +1,14 @@
 #include "sdmon.h"
 #include "pin_config.h"
 #include <FS.h>
-#if BOARD_AMOLED_175C
 #include <LittleFS.h>
 static fs::FS &SpriteFS = LittleFS;
-#elif HAS_SD && SD_SPI
-#include <SPI.h>
-#include <SD.h>
-static SPIClass sdSpi(FSPI);
-static fs::FS &SpriteFS = SD;
-#else
-#include <SD_MMC.h>
-#include <driver/sdmmc_host.h>
-#include <esp_vfs_fat.h>
-static fs::FS &SpriteFS = SD_MMC;
-#endif
 
 bool sdReady = false;
 bool sdDirty = false;
 SdThumbs thumbs;
 
-#if BOARD_AMOLED_175C
 #include <miniz.h>  // inflate from the chip's ROM: adds no code to the app
-#endif
 
 // Reads a whole sprite file into PSRAM. A "TPKZ" file (tools/compress_sprites.py) is
 // "TPKZ", u32 unpacked size, zlib stream; anything else is returned as it is.
@@ -31,7 +17,6 @@ static uint8_t *readBlob(File &f, uint32_t maxSize, uint32_t &size) {
   if (size < 10 || size > maxSize) return nullptr;
   uint8_t *raw = (uint8_t *)ps_malloc(size);
   if (!raw || f.read(raw, size) != size) { free(raw); return nullptr; }
-#if BOARD_AMOLED_175C
   if (memcmp(raw, "TPKZ", 4) == 0) {
     uint32_t unpacked;
     memcpy(&unpacked, raw + 4, 4);
@@ -54,7 +39,6 @@ static uint8_t *readBlob(File &f, uint32_t maxSize, uint32_t &size) {
     size = unpacked;
     return out;
   }
-#endif
   return raw;
 }
 
@@ -209,49 +193,8 @@ const uint8_t *SdThumbs::get(int16_t dex) const {
 }
 
 // solo las placas con SDMMC (1.75 original y bola 1.28) pueden formatear; en las demas SDFORMAT da ERR
-#define SD_CAN_FORMAT (HAS_SD && !SD_SPI && !BOARD_AMOLED_175C)
-
-#if SD_CAN_FORMAT
-static bool sdMount() {
-  sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, false /* no formatear */);
-  if (sdReady) {
-    Serial.printf("SD montada: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
-    SD_MMC.mkdir("/mons");
-  } else {
-    Serial.println("SD no detectada o sin formato FAT32 (el juego usa los sprites de flash)");
-  }
-  return sdReady;
-}
-
-// Formatea una tarjeta que no monta. No se usa el formateo de SD_MMC.begin(): deja clusters de 512
-// bytes, y en una tarjeta de 16 GB escribir esas FAT tarda mas de 3 minutos. Con 32 KB son segundos.
-// Primero se intenta montar: una tarjeta que se lee no se borra nunca.
-static bool sdFormat() {
-  sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-  host.slot = SDMMC_HOST_SLOT_1;
-  host.flags = SDMMC_HOST_FLAG_1BIT;
-  sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
-  slot.clk = (gpio_num_t)SDMMC_CLK;
-  slot.cmd = (gpio_num_t)SDMMC_CMD;
-  slot.d0 = (gpio_num_t)SDMMC_DATA;
-  slot.width = 1;
-  esp_vfs_fat_sdmmc_mount_config_t cfg = {};
-  cfg.format_if_mount_failed = true;
-  cfg.max_files = 1;
-  cfg.allocation_unit_size = 32 * 1024;
-  sdmmc_card_t *card = nullptr;
-  esp_err_t err = esp_vfs_fat_sdmmc_mount("/sdfmt", &host, &slot, &cfg, &card);
-  if (err != ESP_OK) {
-    Serial.printf("SD: no se pudo formatear (0x%x)\n", err);
-    return false;
-  }
-  esp_vfs_fat_sdcard_unmount("/sdfmt", card);
-  return sdMount();
-}
-#endif
 
 bool sdBegin() {
-#if BOARD_AMOLED_175C
   // Do not auto-format: a failed mount almost always means the LittleFS image
   // has not been flashed yet, and formatting would wipe a later write.
   // Partition label "storage" matches boards/175c/partitions.csv. Mount at "/littlefs"
@@ -266,34 +209,6 @@ bool sdBegin() {
     Serial.println("LittleFS no montado (flashea tools/flash_175c.sh --fs o el .img)");
   }
   return sdReady;
-#elif HAS_SD && SD_SPI
-  // Debe correr despues de gfx->begin(): SCK/MOSI son los del bus 3-wire de la
-  // pantalla, que solo se usa dentro de begin(). El ST7701S se deja deseleccionado
-  // (CS alto) o tomaria el trafico del SD como comandos.
-  pinMode(LCD_CS, OUTPUT);
-  digitalWrite(LCD_CS, HIGH);
-  sdSpi.begin(SD_SPI_SCK, SD_SPI_MISO, SD_SPI_MOSI, -1);
-  // nunca formatea (format_if_empty=false): la tarjeta debe venir en FAT32
-  sdReady = SD.begin(SD_SPI_CS, sdSpi, SD_SPI_HZ, "/sdcard", 5, false);
-  if (!sdReady) sdReady = SD.begin(SD_SPI_CS, sdSpi, 4000000, "/sdcard", 5, false);
-  if (sdReady) {
-    Serial.printf("SD montada: %llu MB\n", SD.cardSize() / (1024ULL * 1024ULL));
-    Serial.printf("SD tipo: %d\n", (int)SD.cardType());
-    SD.mkdir("/mons");
-  } else {
-    Serial.println("SD no detectada (el juego usa los sprites de flash)");
-  }
-  return sdReady;
-#elif HAS_SD
-  // Nunca formatea al arrancar: una tarjeta que no monta (exFAT de una camara, p. ej.) puede llevar
-  // ficheros del usuario. Solo con SDFORMAT, que el instalador web manda tras pedir confirmacion.
-  SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
-  return sdMount();
-#else
-  // placa sin SD: el juego va solo con los sprites de flash
-  Serial.println("SD no disponible en esta placa (el juego usa los sprites de flash)");
-  return false;
-#endif
 }
 
 bool SdMon::load(uint16_t dexNum, bool shiny) {
@@ -428,25 +343,12 @@ bool sdSerialCommand(const String &line) {
     Serial.println(remaining == 0 ? "DONE" : "ERR");
     return true;
   } else if (line == "SDINFO") {  // diagnostico remoto de "no me reconoce la SD"
-#if BOARD_AMOLED_175C
     Serial.printf("total=%llu used=%llu\n", (unsigned long long)LittleFS.totalBytes(), (unsigned long long)LittleFS.usedBytes());
-#elif HAS_SD && SD_SPI
-    Serial.printf("total=%llu used=%llu\n", SD.totalBytes(), SD.usedBytes());
-#else
-    Serial.printf("total=%llu used=%llu\n", SD_MMC.totalBytes(), SD_MMC.usedBytes());
-#endif
     // el instalador web solo ofrece formatear si ve canformat=1
-    Serial.printf("ready=%d canformat=%d\n", sdReady ? 1 : 0, (SD_CAN_FORMAT && !sdReady) ? 1 : 0);
+    Serial.printf("ready=%d canformat=%d\n", sdReady ? 1 : 0, 0);
     Serial.println("DONE");
     return true;
   } else if (line == "SDFORMAT") {  // formatea a FAT32 una tarjeta que no monta (la borra entera)
-#if SD_CAN_FORMAT
-    if (!sdReady && sdFormat()) {
-      sdDirty = true;
-      Serial.println("DONE");
-      return true;
-    }
-#endif
     Serial.println("ERR");
     return true;
   } else if (line == "LS") {

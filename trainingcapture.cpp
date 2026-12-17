@@ -1,5 +1,4 @@
 #include "trainingcapture.h"
-#if BOARD_AMOLED_175C
 bool TrainingCapture::begin(Reader reader) {
   reader_ = reader;
   events_ = xQueueCreate(32, sizeof(TrainingEvent));
@@ -65,4 +64,3 @@ void TrainingCapture::worker(void *arg) {
     xSemaphoreGive(c.done_);
   }
 }
-#endif

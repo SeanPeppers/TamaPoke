@@ -1,7 +1,6 @@
 #pragma once
-#include "board.h"
+#include "pin_config.h"
 #include "trainingtouch.h"
-#if BOARD_AMOLED_175C
 #include <Arduino.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -69,4 +68,3 @@ class TrainingCapture {
   uint8_t traceRead_ = 0, traceWrite_ = 0, traceCount_ = 0;
   uint32_t traceDropped_ = 0;
 };
-#endif
